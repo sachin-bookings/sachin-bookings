@@ -807,9 +807,15 @@
     return lines.join('\n');
   }
 
+  function getWhatsAppPhone(phone) {
+    const clean = String(phone || '').replace(/\D/g, '');
+    if (clean.length === 10) return `91${clean}`;
+    if (clean.length === 11 && clean.startsWith('0')) return `91${clean.slice(1)}`;
+    return clean;
+  }
+
   function buildWhatsAppUrl(b) {
-    const cleanPhone = String(b.phone || '').replace(/\D/g, '');
-    const waPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+    const waPhone = getWhatsAppPhone(b.phone);
     return `https://wa.me/${waPhone}?text=${encodeURIComponent(buildSlipText(b))}`;
   }
 
@@ -842,7 +848,11 @@
         </div>
       </div>
     `;
-    window.print();
+    if (window.AndroidBridge && typeof window.AndroidBridge.printPage === 'function') {
+      window.AndroidBridge.printPage();
+    } else {
+      window.print();
+    }
   }
 
   function openDetailModal(bookingId) {
@@ -858,7 +868,7 @@
     body.innerHTML = `
       <div class="bc-top">
         <div>
-          <h2 style="margin:0; color:var(--gold);">${escapeHtml(b.name)}</h2>
+          <h2 style="margin:0; color:var(--maroon);">${escapeHtml(b.name)}</h2>
           <p class="muted-text">📞 ${escapeHtml(b.phone)} ${b.altPhone ? ` / ${escapeHtml(b.altPhone)}` : ''}</p>
         </div>
         <span class="status-badge badge-${escapeHtml(b.status)}">${escapeHtml(t(b.status))}</span>
@@ -892,8 +902,8 @@
       </div>
 
       <div class="modal-actions-grid">
-        <a class="btn-call" href="tel:${escapeHtml(cleanPhone)}">📞 Call</a>
-        <a class="btn-whatsapp" href="${escapeHtml(buildWhatsAppUrl(b))}" target="_blank" rel="noopener">💬 WhatsApp Slip</a>
+        <button id="btn-modal-call" type="button" class="btn-call">📞 Call</button>
+        <button id="btn-modal-whatsapp" type="button" class="btn-whatsapp">💬 WhatsApp Slip</button>
         <button id="btn-modal-copy" type="button" class="btn-secondary">📋 Copy Slip</button>
         <button id="btn-modal-print" type="button" class="btn-secondary">🖨️ Print / PDF Slip</button>
         <button id="btn-modal-edit" type="button" class="btn-secondary">✏️ Edit Booking</button>
@@ -916,6 +926,28 @@
         openDetailModal(b.id);
       });
     }
+
+    document.getElementById('btn-modal-call').addEventListener('click', () => {
+      if (!cleanPhone) {
+        showToast('Mobile number missing');
+        return;
+      }
+      if (window.AndroidBridge && typeof window.AndroidBridge.dialPhone === 'function') {
+        window.AndroidBridge.dialPhone(cleanPhone);
+      } else {
+        window.location.href = `tel:${cleanPhone}`;
+      }
+    });
+
+    document.getElementById('btn-modal-whatsapp').addEventListener('click', () => {
+      const slipText = buildSlipText(b);
+      const waPhone = getWhatsAppPhone(b.phone);
+      if (window.AndroidBridge && typeof window.AndroidBridge.openWhatsApp === 'function') {
+        window.AndroidBridge.openWhatsApp(waPhone, slipText);
+      } else {
+        window.open(buildWhatsAppUrl(b), '_blank', 'noopener');
+      }
+    });
 
     document.getElementById('btn-modal-copy').addEventListener('click', async () => {
       try {

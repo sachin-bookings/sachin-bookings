@@ -3,7 +3,7 @@
   "appName": "Sachin Bookings",
   "webDir": "www",
   "android": {
-    "backgroundColor": "#12080a",
+    "backgroundColor": "#FAF6F0",
     "allowMixedContent": true
   }
 }
