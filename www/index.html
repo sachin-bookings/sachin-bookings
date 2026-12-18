@@ -174,6 +174,17 @@
           </div>
 
           <div class="card form-section">
+            <div class="day-panel-head" style="margin-bottom:6px;">
+              <h3 class="section-title" style="margin:0;" data-i18n="secMultiDay">Multi-Day Functions (Optional)</h3>
+              <button id="btn-add-extra-fn" type="button" class="today-chip" data-i18n="btnAddExtraFn">+ Add Day / Function</button>
+            </div>
+            <p class="muted-text" style="margin-bottom:8px;" data-i18n="multiDayDesc">
+              Haldi, Mehndi, Baraat ya Reception alag-alag din ho toh yahan extra din jodein:
+            </p>
+            <div id="extra-functions-list" class="bookings-stack"></div>
+          </div>
+
+          <div class="card form-section">
             <h3 class="section-title" data-i18n="secPayment">4. Payment &amp; Status</h3>
             <div class="field-row">
               <div class="field">
@@ -217,7 +228,57 @@
         </form>
       </section>
 
-      <!-- VIEW 4: MORE / TOOLS -->
+      <!-- VIEW 4: HISAB-KITAB / ACCOUNTS -->
+      <section id="view-hisab" class="view" aria-label="Accounts and Profit">
+        <div class="card calendar-card">
+          <div class="cal-header" style="margin-bottom:0;">
+            <button id="hisab-prev" class="icon-btn" type="button" aria-label="Previous Month">‹</button>
+            <div class="cal-title-group">
+              <span id="hisab-period-label" class="cal-month-label" style="cursor:default;">December 2026</span>
+              <button id="hisab-all-toggle" class="today-chip" type="button" data-i18n="hisabAllTime">All Time</button>
+            </div>
+            <button id="hisab-next" class="icon-btn" type="button" aria-label="Next Month">›</button>
+          </div>
+        </div>
+
+        <div class="hisab-grid">
+          <div class="hisab-card">
+            <span class="stat-label" data-i18n="hisabBilling">Total Billing</span>
+            <strong class="hisab-val" id="hisab-total-billing">₹0</strong>
+            <small class="hisab-sub" id="hisab-booking-count">0 bookings</small>
+          </div>
+          <div class="hisab-card">
+            <span class="stat-label" data-i18n="hisabReceived">Received</span>
+            <strong class="hisab-val profit-pos" id="hisab-total-received">₹0</strong>
+            <small class="hisab-sub" id="hisab-mode-split">Cash ₹0 • UPI ₹0</small>
+          </div>
+          <div class="hisab-card">
+            <span class="stat-label" data-i18n="hisabDue">Market Due (Udhari)</span>
+            <strong class="hisab-val profit-neg" id="hisab-total-due">₹0</strong>
+            <small class="hisab-sub" id="hisab-due-count">0 pending</small>
+          </div>
+          <div class="hisab-card">
+            <span class="stat-label" data-i18n="hisabProfit">Kharch &amp; Net Profit</span>
+            <strong class="hisab-val" id="hisab-net-profit">₹0</strong>
+            <small class="hisab-sub" id="hisab-total-expense">Kharch: ₹0</small>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="section-title" data-i18n="hisabDueListTitle">Pending Udhari (Baaki Paisa)</h3>
+          <div id="hisab-due-list" class="bookings-stack"></div>
+        </div>
+
+        <div class="card">
+          <h3 class="section-title" data-i18n="hisabLedgerTitle">Event-wise Hisab &amp; Profit</h3>
+          <p class="muted-text" style="margin-bottom:8px;" data-i18n="hisabLedgerHint">
+            Kisi bhi booking par tap karke naya payment ya kharch (Diesel, Labour, Flower) jodein:
+          </p>
+          <div id="hisab-ledger-list" class="bookings-stack"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: MORE / TOOLS -->
       <section id="view-more" class="view" aria-label="Tools and Settings">
         <div class="card business-card">
           <div class="bc-head">
@@ -274,6 +335,10 @@
       <button class="nav-btn nav-add" data-view="add" type="button">
         <span class="nav-plus">＋</span>
         <span class="nav-label" data-i18n="navAdd">Add</span>
+      </button>
+      <button class="nav-btn" data-view="hisab" type="button">
+        <span class="nav-icon">💰</span>
+        <span class="nav-label" data-i18n="navHisab">Hisab</span>
       </button>
       <button class="nav-btn" data-view="more" type="button">
         <span class="nav-icon">⚙️</span>

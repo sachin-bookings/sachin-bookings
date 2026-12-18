@@ -118,7 +118,19 @@
       navCalendar: 'Calendar',
       navBookings: 'Bookings',
       navAdd: 'Add',
+      navHisab: 'Hisab',
       navMore: 'Tools',
+      secMultiDay: 'Multi-Day Functions (Optional)',
+      btnAddExtraFn: '+ Add Day / Function',
+      multiDayDesc: 'Add extra days if Haldi, Mehndi, Baraat or Reception are on different dates:',
+      hisabAllTime: 'All Time',
+      hisabBilling: 'Total Billing',
+      hisabReceived: 'Received',
+      hisabDue: 'Market Due (Udhari)',
+      hisabProfit: 'Kharch & Net Profit',
+      hisabDueListTitle: 'Pending Udhari (Baaki Paisa)',
+      hisabLedgerTitle: 'Event-wise Hisab & Profit',
+      hisabLedgerHint: 'Tap any booking to add payments or expenses (Diesel, Labour, Flower):',
       noBookingsDay: 'No bookings on this date yet.',
       noBookingsList: 'No matching bookings found.',
       booked: 'Booked',
@@ -180,7 +192,19 @@
       navCalendar: 'कैलेंडर',
       navBookings: 'बुकिंग्स',
       navAdd: 'जोड़ें',
+      navHisab: 'हिसाब',
       navMore: 'सेटिंग्स',
+      secMultiDay: 'एक से ज्यादा दिन के कार्यक्रम (Multi-Day)',
+      btnAddExtraFn: '+ अगला दिन जोड़ें',
+      multiDayDesc: 'अगर हल्दी, मेहंदी, बारात या रिसेप्शन अलग-अलग तारीख को हैं तो यहाँ जोड़ें:',
+      hisabAllTime: 'पूरा हिसाब',
+      hisabBilling: 'कुल बिलिंग',
+      hisabReceived: 'मिला पैसा',
+      hisabDue: 'बकाया लेना है',
+      hisabProfit: 'खर्च और शुद्ध बचत',
+      hisabDueListTitle: 'बकाया वाले ग्राहक (उधारी)',
+      hisabLedgerTitle: 'हर बुकिंग का हिसाब और बचत',
+      hisabLedgerHint: 'नया पेमेंट या खर्च (डीजल, लेबर, फूल) जोड़ने के लिए किसी भी बुकिंग पर टैप करें:',
       noBookingsDay: 'इस तारीख को अभी कोई बुकिंग नहीं है।',
       noBookingsList: 'कोई बुकिंग नहीं मिली।',
       booked: 'बुक है',
@@ -194,11 +218,17 @@
     currentView: 'calendar',
     calYear: new Date().getFullYear(),
     calMonth: new Date().getMonth(),
+    hisabYear: new Date().getFullYear(),
+    hisabMonth: new Date().getMonth(),
+    hisabAllTime: false,
     selectedDate: toIsoDate(new Date()),
     bookingFilter: 'upcoming',
     searchQuery: '',
     selectedEventType: 'Wedding',
     selectedServices: new Set(),
+    extraFunctions: [],
+    editingPayments: [],
+    editingExpenses: [],
     settings: loadSettings(),
     deferredInstallPrompt: null,
     db: null
@@ -395,20 +425,101 @@
     renderAll();
   }
 
-  // Conflict detection
+  // Multi-day & Accounting helpers
+  function getBookingFunctions(b) {
+    const list = [
+      {
+        dayIndex: 1,
+        date: b.date || '',
+        slot: b.slot || 'Full Day',
+        eventType: b.eventType || 'Event',
+        services: Array.isArray(b.services) ? b.services : [],
+        isPrimary: true
+      }
+    ];
+    if (Array.isArray(b.extraFunctions)) {
+      b.extraFunctions.forEach((fn, idx) => {
+        if (fn && fn.date) {
+          list.push({
+            dayIndex: idx + 2,
+            date: fn.date,
+            slot: fn.slot || 'Full Day',
+            eventType: fn.eventType || 'Event',
+            services: Array.isArray(fn.services) ? fn.services : [],
+            isPrimary: false
+          });
+        }
+      });
+    }
+    return list;
+  }
+
+  function getBookingServicesOnDate(b, dateIso) {
+    const set = new Set();
+    getBookingFunctions(b).forEach((fn) => {
+      if (fn.date === dateIso) {
+        (fn.services || []).forEach((s) => set.add(s));
+      }
+    });
+    return [...set];
+  }
+
+  function getBookingAllServices(b) {
+    const set = new Set();
+    getBookingFunctions(b).forEach((fn) => {
+      (fn.services || []).forEach((s) => set.add(s));
+    });
+    return [...set];
+  }
+
+  function getBookingPayments(b) {
+    if (Array.isArray(b.payments) && b.payments.length > 0) {
+      return b.payments;
+    }
+    const adv = Number(b.advance) || 0;
+    if (adv > 0) {
+      return [
+        {
+          id: 'PAY-INIT',
+          date: b.date || toIsoDate(new Date()),
+          amount: adv,
+          mode: b.payMode || 'Cash',
+          note: 'Advance'
+        }
+      ];
+    }
+    return [];
+  }
+
+  function getBookingExpenses(b) {
+    return Array.isArray(b.expenses) ? b.expenses : [];
+  }
+
+  function getBookingAccounting(b) {
+    const total = Number(b.total) || 0;
+    const payments = getBookingPayments(b);
+    const received = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    const due = Math.max(0, total - received);
+    const expenses = getBookingExpenses(b);
+    const expenseTotal = expenses.reduce((sum, ex) => sum + (Number(ex.amount) || 0), 0);
+    const netProfit = total - expenseTotal;
+    const cashInHand = received - expenseTotal;
+    return { total, payments, received, due, expenses, expenseTotal, netProfit, cashInHand };
+  }
+
+  // Conflict detection (Multi-day aware)
   function getDateConflicts(dateIso, servicesArray, ignoreId = null) {
     const limitedSet = new Set(state.settings.limitedItems);
     const wanted = (servicesArray || []).filter((s) => limitedSet.has(s));
     if (!dateIso || wanted.length === 0) return [];
 
     const clashes = [];
-    const activeOnDate = state.bookings.filter(
-      (b) => b.date === dateIso && b.status !== 'cancelled' && b.id !== ignoreId
-    );
-    activeOnDate.forEach((other) => {
-      const shared = (other.services || []).filter((s) => wanted.includes(s));
+    state.bookings.forEach((other) => {
+      if (other.status === 'cancelled' || other.id === ignoreId) return;
+      const otherServices = getBookingServicesOnDate(other, dateIso);
+      const shared = otherServices.filter((s) => wanted.includes(s));
       if (shared.length > 0) {
-        clashes.push({ booking: other, items: shared });
+        clashes.push({ booking: other, date: dateIso, items: shared });
       }
     });
     return clashes;
@@ -417,9 +528,10 @@
   function dayHasInternalClash(dateIso) {
     const limitedSet = new Set(state.settings.limitedItems);
     const seen = new Set();
-    const active = state.bookings.filter((b) => b.date === dateIso && b.status !== 'cancelled');
-    for (const b of active) {
-      for (const s of b.services || []) {
+    for (const b of state.bookings) {
+      if (b.status === 'cancelled') continue;
+      const dayServices = getBookingServicesOnDate(b, dateIso);
+      for (const s of dayServices) {
         if (limitedSet.has(s)) {
           if (seen.has(s)) return true;
           seen.add(s);
@@ -446,19 +558,20 @@
     const monthPrefix = `${state.calYear}-${String(state.calMonth + 1).padStart(2, '0')}`;
     const active = state.bookings.filter((b) => b.status !== 'cancelled');
 
-    const monthCount = active.filter((b) => b.date && b.date.startsWith(monthPrefix)).length;
-    const upcomingCount = active.filter((b) => b.date >= todayIso).length;
-    const pendingSum = active.reduce((acc, b) => {
-      const due = Math.max(0, (Number(b.total) || 0) - (Number(b.advance) || 0));
-      return acc + due;
-    }, 0);
+    const monthCount = active.filter((b) =>
+      getBookingFunctions(b).some((fn) => fn.date && fn.date.startsWith(monthPrefix))
+    ).length;
+    const upcomingCount = active.filter((b) =>
+      getBookingFunctions(b).some((fn) => fn.date >= todayIso)
+    ).length;
+    const pendingSum = active.reduce((acc, b) => acc + getBookingAccounting(b).due, 0);
 
     document.getElementById('stat-month-count').textContent = String(monthCount);
     document.getElementById('stat-upcoming-count').textContent = String(upcomingCount);
     document.getElementById('stat-pending-amount').textContent = formatINR(pendingSum);
   }
 
-  // Calendar rendering
+  // Calendar rendering (Multi-day aware)
   function renderCalendar() {
     const monthDate = new Date(state.calYear, state.calMonth, 1);
     const monthTitle = monthDate.toLocaleDateString(
@@ -474,13 +587,17 @@
     const daysInMonth = new Date(state.calYear, state.calMonth + 1, 0).getDate();
     const todayIso = toIsoDate(new Date());
 
-    // Group active bookings by date for this month
     const monthPrefix = `${state.calYear}-${String(state.calMonth + 1).padStart(2, '0')}`;
     const byDate = {};
     state.bookings.forEach((b) => {
-      if (!b.date || !b.date.startsWith(monthPrefix) || b.status === 'cancelled') return;
-      if (!byDate[b.date]) byDate[b.date] = [];
-      byDate[b.date].push(b);
+      if (b.status === 'cancelled') return;
+      const seenDates = new Set();
+      getBookingFunctions(b).forEach((fn) => {
+        if (!fn.date || !fn.date.startsWith(monthPrefix) || seenDates.has(fn.date)) return;
+        seenDates.add(fn.date);
+        if (!byDate[fn.date]) byDate[fn.date] = [];
+        byDate[fn.date].push(b);
+      });
     });
 
     for (let i = 0; i < firstWeekday; i++) {
@@ -527,17 +644,19 @@
     document.getElementById('selected-date-title').textContent = formatDisplayDate(iso);
 
     const dayBookings = state.bookings
-      .filter((b) => b.date === iso)
+      .filter((b) => getBookingFunctions(b).some((fn) => fn.date === iso))
       .sort((a, b) => (a.status === 'cancelled' ? 1 : -1));
 
     const activeBookings = dayBookings.filter((b) => b.status !== 'cancelled');
     const subWord = state.settings.lang === 'hi' ? 'बुकिंग' : 'booking(s)';
     document.getElementById('selected-date-sub').textContent = `${activeBookings.length} ${subWord}`;
 
-    // Availability strip for limited items
+    // Availability strip for limited items on THIS date
     const availEl = document.getElementById('day-availability');
     const bookedServices = new Set();
-    activeBookings.forEach((b) => (b.services || []).forEach((s) => bookedServices.add(s)));
+    activeBookings.forEach((b) =>
+      getBookingServicesOnDate(b, iso).forEach((s) => bookedServices.add(s))
+    );
 
     availEl.innerHTML = state.settings.limitedItems
       .map((item) => {
@@ -554,31 +673,45 @@
     }
 
     listEl.innerHTML = '';
-    dayBookings.forEach((b) => listEl.appendChild(createBookingCard(b)));
+    dayBookings.forEach((b) => listEl.appendChild(createBookingCard(b, iso)));
   }
 
-  function createBookingCard(b) {
+  function createBookingCard(b, focusDateIso = null) {
     const card = document.createElement('article');
     card.className = `booking-card status-${b.status || 'confirmed'}`;
-    const total = Number(b.total) || 0;
-    const adv = Number(b.advance) || 0;
-    const due = Math.max(0, total - adv);
+    const acct = getBookingAccounting(b);
+    const allFns = getBookingFunctions(b);
+    const totalDays = allFns.length;
+
+    const focusFn = focusDateIso
+      ? allFns.find((fn) => fn.date === focusDateIso) || allFns[0]
+      : allFns[0];
+    const displayServices = focusDateIso
+      ? getBookingServicesOnDate(b, focusDateIso)
+      : getBookingAllServices(b);
 
     const statusLabel = t(b.status || 'confirmed');
-    const servicesHtml = (b.services || [])
+    const servicesHtml = displayServices
       .slice(0, 5)
       .map((s) => `<span class="service-tag">${escapeHtml(s)}</span>`)
       .join('');
-    const moreCount = (b.services || []).length - 5;
+    const moreCount = displayServices.length - 5;
     const moreHtml = moreCount > 0 ? `<span class="service-tag">+${moreCount}</span>` : '';
+
+    const multiDayBadge =
+      totalDays > 1
+        ? `<span class="multi-day-badge">${totalDays} Days</span>`
+        : '';
+    const dayPrefix =
+      focusDateIso && totalDays > 1 ? `Day ${focusFn.dayIndex}: ` : '';
 
     card.innerHTML = `
       <div class="bc-top">
         <div>
-          <h3 class="bc-name">${escapeHtml(b.name)}</h3>
+          <h3 class="bc-name">${escapeHtml(b.name)}${multiDayBadge}</h3>
           <div class="bc-meta">
-            📅 ${escapeHtml(formatDisplayDate(b.date))} • ${escapeHtml(b.eventType || 'Event')}
-            ${b.slot ? `(${escapeHtml(b.slot)})` : ''}
+            📅 ${escapeHtml(dayPrefix)}${escapeHtml(formatDisplayDate(focusFn.date))} • ${escapeHtml(focusFn.eventType || 'Event')}
+            ${focusFn.slot ? `(${escapeHtml(focusFn.slot)})` : ''}
           </div>
           ${b.venue ? `<div class="bc-meta">📍 ${escapeHtml(b.venue)}</div>` : ''}
         </div>
@@ -586,9 +719,9 @@
       </div>
       ${servicesHtml ? `<div class="service-tags">${servicesHtml}${moreHtml}</div>` : ''}
       <div class="bc-pay-row">
-        <span>Total: <strong>${formatINR(total)}</strong> • Adv: ${formatINR(adv)}</span>
-        <span class="${due > 0 ? 'due-pill' : 'paid-pill'}">
-          ${due > 0 ? `Due: ${formatINR(due)}` : 'Full Paid'}
+        <span>Total: <strong>${formatINR(acct.total)}</strong> • Recv: ${formatINR(acct.received)}${acct.expenseTotal > 0 ? ` • Exp: ${formatINR(acct.expenseTotal)}` : ''}</span>
+        <span class="${acct.due > 0 ? 'due-pill' : 'paid-pill'}">
+          ${acct.due > 0 ? `Due: ${formatINR(acct.due)}` : 'Full Paid'}
         </span>
       </div>
     `;
@@ -605,20 +738,21 @@
 
     let rows = [...state.bookings];
 
-    // Filter
     switch (state.bookingFilter) {
       case 'upcoming':
-        rows = rows.filter((b) => b.date >= todayIso && b.status !== 'cancelled');
+        rows = rows.filter(
+          (b) => b.status !== 'cancelled' && getBookingFunctions(b).some((fn) => fn.date >= todayIso)
+        );
         break;
       case 'today_tomorrow':
         rows = rows.filter(
-          (b) => (b.date === todayIso || b.date === tomorrowIso) && b.status !== 'cancelled'
+          (b) =>
+            b.status !== 'cancelled' &&
+            getBookingFunctions(b).some((fn) => fn.date === todayIso || fn.date === tomorrowIso)
         );
         break;
       case 'pending_payment':
-        rows = rows.filter(
-          (b) => b.status !== 'cancelled' && (Number(b.total) || 0) > (Number(b.advance) || 0)
-        );
+        rows = rows.filter((b) => b.status !== 'cancelled' && getBookingAccounting(b).due > 0);
         break;
       case 'confirmed':
         rows = rows.filter((b) => b.status === 'confirmed');
@@ -630,18 +764,16 @@
         break;
     }
 
-    // Search
     if (q) {
       rows = rows.filter((b) => {
+        const allFns = getBookingFunctions(b);
         const hay = [
           b.name,
           b.phone,
           b.altPhone,
           b.venue,
-          b.eventType,
           b.notes,
-          b.date,
-          ...(b.services || [])
+          ...allFns.map((fn) => `${fn.date} ${fn.eventType} ${(fn.services || []).join(' ')}`)
         ]
           .join(' ')
           .toLowerCase();
@@ -715,6 +847,82 @@
     document.getElementById('preview-balance').textContent = formatINR(due);
   }
 
+  function renderExtraFunctions() {
+    const wrap = document.getElementById('extra-functions-list');
+    wrap.innerHTML = '';
+    state.extraFunctions.forEach((fn, idx) => {
+      const card = document.createElement('div');
+      card.className = 'extra-fn-card';
+
+      const eventOptions = EVENT_TYPES.map(
+        (type) => `<option value="${escapeHtml(type)}" ${fn.eventType === type ? 'selected' : ''}>${escapeHtml(type)}</option>`
+      ).join('');
+      const slotOptions = ['Night / Evening', 'Day', 'Full Day']
+        .map((s) => `<option value="${escapeHtml(s)}" ${fn.slot === s ? 'selected' : ''}>${escapeHtml(s)}</option>`)
+        .join('');
+
+      card.innerHTML = `
+        <div class="extra-fn-head">
+          <strong>Day ${idx + 2} Function</strong>
+          <button type="button" class="mini-del-btn" data-remove-fn="${idx}">✕ Remove</button>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>Date *</label>
+            <input type="date" data-fn-date="${idx}" value="${escapeHtml(fn.date || '')}" />
+          </div>
+          <div class="field">
+            <label>Time Slot</label>
+            <select data-fn-slot="${idx}">${slotOptions}</select>
+          </div>
+        </div>
+        <div class="field">
+          <label>Event Type</label>
+          <select data-fn-type="${idx}">${eventOptions}</select>
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label>Services for Day ${idx + 2}</label>
+          <div class="chip-grid" data-fn-services="${idx}"></div>
+        </div>
+      `;
+
+      const svcGrid = card.querySelector(`[data-fn-services="${idx}"]`);
+      const selectedSet = new Set(fn.services || []);
+      ALL_SERVICES.forEach((item) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `select-chip ${selectedSet.has(item) ? 'selected' : ''}`;
+        chip.textContent = item;
+        chip.addEventListener('click', () => {
+          if (selectedSet.has(item)) selectedSet.delete(item);
+          else selectedSet.add(item);
+          state.extraFunctions[idx].services = [...selectedSet];
+          renderExtraFunctions();
+          updateFormConflictBanner();
+        });
+        svcGrid.appendChild(chip);
+      });
+
+      card.querySelector(`[data-remove-fn="${idx}"]`).addEventListener('click', () => {
+        state.extraFunctions.splice(idx, 1);
+        renderExtraFunctions();
+        updateFormConflictBanner();
+      });
+      card.querySelector(`[data-fn-date="${idx}"]`).addEventListener('change', (e) => {
+        state.extraFunctions[idx].date = e.target.value;
+        updateFormConflictBanner();
+      });
+      card.querySelector(`[data-fn-slot="${idx}"]`).addEventListener('change', (e) => {
+        state.extraFunctions[idx].slot = e.target.value;
+      });
+      card.querySelector(`[data-fn-type="${idx}"]`).addEventListener('change', (e) => {
+        state.extraFunctions[idx].eventType = e.target.value;
+      });
+
+      wrap.appendChild(card);
+    });
+  }
+
   function updateFormConflictBanner() {
     const banner = document.getElementById('conflict-banner');
     const dateIso = document.getElementById('field-date').value;
@@ -726,7 +934,13 @@
       return;
     }
 
-    const clashes = getDateConflicts(dateIso, [...state.selectedServices], editId);
+    const clashes = [...getDateConflicts(dateIso, [...state.selectedServices], editId)];
+    state.extraFunctions.forEach((fn) => {
+      if (fn.date && Array.isArray(fn.services) && fn.services.length > 0) {
+        clashes.push(...getDateConflicts(fn.date, fn.services, editId));
+      }
+    });
+
     if (clashes.length === 0) {
       banner.classList.add('hidden');
       banner.innerHTML = '';
@@ -735,7 +949,7 @@
 
     const lines = clashes.map(
       (c) =>
-        `⚠️ <strong>${escapeHtml(c.items.join(', '))}</strong> already booked on this date by <strong>${escapeHtml(c.booking.name)}</strong> (${escapeHtml(c.booking.phone)})`
+        `⚠️ <strong>${escapeHtml(c.items.join(', '))}</strong> already booked on <strong>${escapeHtml(formatDisplayDate(c.date))}</strong> by <strong>${escapeHtml(c.booking.name)}</strong> (${escapeHtml(c.booking.phone)})`
     );
     banner.innerHTML = lines.join('<br/>');
     banner.classList.remove('hidden');
@@ -749,14 +963,19 @@
     document.getElementById('field-status').value = 'confirmed';
     state.selectedEventType = 'Wedding';
     state.selectedServices = new Set();
+    state.extraFunctions = [];
+    state.editingPayments = [];
+    state.editingExpenses = [];
     renderEventTypeChips();
     renderServicesGroups();
+    renderExtraFunctions();
     updateBalancePreview();
     updateFormConflictBanner();
     switchView('add');
   }
 
   function openEditBookingForm(booking) {
+    const acct = getBookingAccounting(booking);
     document.getElementById('field-id').value = booking.id;
     document.getElementById('form-heading').textContent = t('editBooking');
     document.getElementById('field-name').value = booking.name || '';
@@ -767,37 +986,47 @@
     document.getElementById('field-slot').value = booking.slot || 'Night / Evening';
     document.getElementById('field-notes').value = booking.notes || '';
     document.getElementById('field-total').value = booking.total ?? '';
-    document.getElementById('field-advance').value = booking.advance ?? '';
+    document.getElementById('field-advance').value = acct.received || '';
     document.getElementById('field-paymode').value = booking.payMode || 'Cash';
     document.getElementById('field-status').value = booking.status || 'confirmed';
 
     state.selectedEventType = booking.eventType || 'Wedding';
     state.selectedServices = new Set(booking.services || []);
+    state.extraFunctions = Array.isArray(booking.extraFunctions)
+      ? booking.extraFunctions.map((fn) => ({ ...fn, services: [...(fn.services || [])] }))
+      : [];
+    state.editingPayments = [...acct.payments];
+    state.editingExpenses = [...acct.expenses];
+
     renderEventTypeChips();
     renderServicesGroups();
+    renderExtraFunctions();
     updateBalancePreview();
     updateFormConflictBanner();
     closeDetailModal();
     switchView('add');
   }
 
-  // Modal Details + WhatsApp + Print + Quick Pay
+  // Modal Details + WhatsApp + Print + Payments + Expenses
   function buildSlipText(b) {
-    const total = Number(b.total) || 0;
-    const adv = Number(b.advance) || 0;
-    const due = Math.max(0, total - adv);
+    const acct = getBookingAccounting(b);
+    const allFns = getBookingFunctions(b);
+
+    const fnLines = allFns.map((fn) => {
+      const prefix = allFns.length > 1 ? `Day ${fn.dayIndex}: ` : '';
+      const svcs = (fn.services || []).length ? ` — ${fn.services.join(', ')}` : '';
+      return `📅 ${prefix}*${formatDisplayDate(fn.date)}* (${fn.eventType}, ${fn.slot})${svcs}`;
+    });
 
     const lines = [
       '*Sachin Wedding & Events Planner - Auraiya*',
       '--------------------------------',
       `नमस्ते *${b.name}* जी, आपकी बुकिंग की जानकारी:`,
-      `📅 तारीख: *${formatDisplayDate(b.date)}* (${b.slot || 'Full Day'})`,
-      `🎉 कार्यक्रम: ${b.eventType || 'Event'}`,
+      ...fnLines,
       b.venue ? `📍 जगह: ${b.venue}` : null,
-      (b.services || []).length ? `✨ सेवाएं: ${b.services.join(', ')}` : null,
-      `💰 कुल राशि: ${formatINR(total)}`,
-      `✅ एडवांस: ${formatINR(adv)}`,
-      `⏳ बकाया राशि: *${formatINR(due)}*`,
+      `💰 कुल राशि: ${formatINR(acct.total)}`,
+      `✅ जमा / एडवांस: ${formatINR(acct.received)}`,
+      `⏳ बकाया राशि: *${formatINR(acct.due)}*`,
       `📌 स्टेटस: ${b.status === 'confirmed' ? 'Confirmed' : b.status}`,
       '--------------------------------',
       '📍 वृंदावन धाम गेस्ट हाउस के सामने, महावीर गंज, औरैया',
@@ -807,6 +1036,18 @@
     return lines.join('\n');
   }
 
+  function buildPaymentReminderText(b) {
+    const acct = getBookingAccounting(b);
+    return [
+      '*Sachin Wedding & Events Planner - Auraiya*',
+      `नमस्ते *${b.name}* जी,`,
+      `आपकी बुकिंग (${formatDisplayDate(b.date)}) की बकाया राशि *${formatINR(acct.due)}* बाकी है।`,
+      `कुल: ${formatINR(acct.total)} | जमा: ${formatINR(acct.received)}`,
+      'कृपया समय पर भुगतान करने का कष्ट करें। धन्यवाद! 🙏',
+      '📞 8948375983'
+    ].join('\n');
+  }
+
   function getWhatsAppPhone(phone) {
     const clean = String(phone || '').replace(/\D/g, '');
     if (clean.length === 10) return `91${clean}`;
@@ -814,18 +1055,18 @@
     return clean;
   }
 
-  function buildWhatsAppUrl(b) {
+  function buildWhatsAppUrl(b, customText = null) {
     const waPhone = getWhatsAppPhone(b.phone);
-    return `https://wa.me/${waPhone}?text=${encodeURIComponent(buildSlipText(b))}`;
+    return `https://wa.me/${waPhone}?text=${encodeURIComponent(customText || buildSlipText(b))}`;
   }
 
-  function openWhatsAppForBooking(b) {
-    const slipText = buildSlipText(b);
+  function openWhatsAppForBooking(b, customText = null) {
+    const text = customText || buildSlipText(b);
     const waPhone = getWhatsAppPhone(b.phone);
     if (window.AndroidBridge && typeof window.AndroidBridge.openWhatsApp === 'function') {
-      window.AndroidBridge.openWhatsApp(waPhone, slipText);
+      window.AndroidBridge.openWhatsApp(waPhone, text);
     } else {
-      window.open(buildWhatsAppUrl(b), '_blank', 'noopener');
+      window.open(buildWhatsAppUrl(b, text), '_blank', 'noopener');
     }
   }
 
@@ -834,6 +1075,8 @@
   }
 
   function openPostSavePrompt(b, isEdit) {
+    const acct = getBookingAccounting(b);
+    const allFns = getBookingFunctions(b);
     const isHi = state.settings.lang === 'hi';
     const title = isHi
       ? (isEdit ? 'बुकिंग अपडेट हो गई! ✅' : 'बुकिंग सेव हो गई! ✅')
@@ -849,8 +1092,8 @@
       <h2 style="margin:0 0 6px; color:var(--maroon); font-size:1.15rem;">${title}</h2>
       <p style="margin:0 0 12px; font-size:0.95rem; color:var(--text);">${question}</p>
       <div class="card" style="padding:10px 12px; margin-bottom:14px; background:var(--bg-elev); font-size:0.85rem;">
-        <div>📅 <strong>${escapeHtml(formatDisplayDate(b.date))}</strong> • ${escapeHtml(b.eventType || 'Event')}</div>
-        <div style="margin-top:4px;">💰 Total: <strong>${formatINR(b.total)}</strong> • Adv: ${formatINR(b.advance)} • Due: <strong>${formatINR(Math.max(0, (Number(b.total) || 0) - (Number(b.advance) || 0)))}</strong></div>
+        <div>📅 <strong>${escapeHtml(formatDisplayDate(b.date))}</strong> • ${escapeHtml(b.eventType || 'Event')}${allFns.length > 1 ? ` (+${allFns.length - 1} more day)` : ''}</div>
+        <div style="margin-top:4px;">💰 Total: <strong>${formatINR(acct.total)}</strong> • Recv: ${formatINR(acct.received)} • Due: <strong>${formatINR(acct.due)}</strong></div>
       </div>
       <div style="display:grid; grid-template-columns:1fr 1.6fr; gap:10px;">
         <button id="btn-post-later" type="button" class="btn-secondary">${laterLabel}</button>
@@ -867,10 +1110,22 @@
   }
 
   function printReceipt(b) {
-    const total = Number(b.total) || 0;
-    const adv = Number(b.advance) || 0;
-    const due = Math.max(0, total - adv);
+    const acct = getBookingAccounting(b);
+    const allFns = getBookingFunctions(b);
     const receiptEl = document.getElementById('print-receipt');
+
+    const fnRowsHtml = allFns
+      .map(
+        (fn) => `
+          <tr>
+            <th>${allFns.length > 1 ? `Day ${fn.dayIndex}` : 'Event Date'}</th>
+            <td>${escapeHtml(formatDisplayDate(fn.date))} (${escapeHtml(fn.slot)}) — ${escapeHtml(fn.eventType)}</td>
+            <th>Services</th>
+            <td>${escapeHtml((fn.services || []).join(', ') || '-')}</td>
+          </tr>
+        `
+      )
+      .join('');
 
     receiptEl.innerHTML = `
       <div class="receipt-box">
@@ -882,12 +1137,11 @@
         <table class="receipt-table">
           <tr><th>Booking ID</th><td>${escapeHtml(b.id)}</td><th>Status</th><td>${escapeHtml((b.status || '').toUpperCase())}</td></tr>
           <tr><th>Customer</th><td>${escapeHtml(b.name)}</td><th>Phone</th><td>${escapeHtml(b.phone)}</td></tr>
-          <tr><th>Event Date</th><td>${escapeHtml(formatDisplayDate(b.date))}</td><th>Time Slot</th><td>${escapeHtml(b.slot || '-')}</td></tr>
-          <tr><th>Event Type</th><td>${escapeHtml(b.eventType || '-')}</td><th>Venue</th><td>${escapeHtml(b.venue || '-')}</td></tr>
-          <tr><th>Services</th><td colspan="3">${escapeHtml((b.services || []).join(', ') || '-')}</td></tr>
+          <tr><th>Venue</th><td colspan="3">${escapeHtml(b.venue || '-')}</td></tr>
+          ${fnRowsHtml}
           ${b.notes ? `<tr><th>Notes</th><td colspan="3">${escapeHtml(b.notes)}</td></tr>` : ''}
-          <tr><th>Total Package</th><td><strong>${formatINR(total)}</strong></td><th>Advance Paid</th><td>${formatINR(adv)} (${escapeHtml(b.payMode || 'Cash')})</td></tr>
-          <tr><th>Balance Due</th><td colspan="3"><strong>${formatINR(due)}</strong></td></tr>
+          <tr><th>Total Package</th><td><strong>${formatINR(acct.total)}</strong></td><th>Total Received</th><td>${formatINR(acct.received)}</td></tr>
+          <tr><th>Balance Due</th><td colspan="3"><strong>${formatINR(acct.due)}</strong></td></tr>
         </table>
         <div class="receipt-sign">
           <span>Customer Signature</span>
@@ -906,46 +1160,99 @@
     const b = state.bookings.find((item) => item.id === bookingId);
     if (!b) return;
 
-    const total = Number(b.total) || 0;
-    const adv = Number(b.advance) || 0;
-    const due = Math.max(0, total - adv);
+    const acct = getBookingAccounting(b);
+    const allFns = getBookingFunctions(b);
     const cleanPhone = String(b.phone || '').replace(/\D/g, '');
+
+    const fnBlocksHtml = allFns
+      .map(
+        (fn) => `
+        <div class="fn-day-block">
+          <div>📅 <strong>${allFns.length > 1 ? `Day ${fn.dayIndex}: ` : ''}${escapeHtml(formatDisplayDate(fn.date))}</strong> • ${escapeHtml(fn.eventType)} (${escapeHtml(fn.slot)})</div>
+          ${
+            (fn.services || []).length
+              ? `<div class="service-tags" style="margin-top:5px;">${fn.services.map((s) => `<span class="service-tag">${escapeHtml(s)}</span>`).join('')}</div>`
+              : ''
+          }
+        </div>
+      `
+      )
+      .join('');
+
+    const paymentsHtml = acct.payments
+      .map(
+        (p) => `
+        <div class="ledger-item-row">
+          <span>💵 ${escapeHtml(p.date || '')} • ${escapeHtml(p.mode || 'Cash')}${p.note ? ` (${escapeHtml(p.note)})` : ''}</span>
+          <span><strong>${formatINR(p.amount)}</strong> <button type="button" class="mini-del-btn" data-del-pay="${escapeHtml(p.id)}">×</button></span>
+        </div>
+      `
+      )
+      .join('');
+
+    const expensesHtml = acct.expenses
+      .map(
+        (ex) => `
+        <div class="ledger-item-row">
+          <span>🧾 ${escapeHtml(ex.title)} <small style="color:var(--text-muted);">${escapeHtml(ex.date || '')}</small></span>
+          <span><strong>${formatINR(ex.amount)}</strong> <button type="button" class="mini-del-btn" data-del-exp="${escapeHtml(ex.id)}">×</button></span>
+        </div>
+      `
+      )
+      .join('');
 
     const body = document.getElementById('detail-modal-body');
     body.innerHTML = `
       <div class="bc-top">
         <div>
-          <h2 style="margin:0; color:var(--maroon);">${escapeHtml(b.name)}</h2>
+          <h2 style="margin:0; color:var(--maroon);">${escapeHtml(b.name)}${allFns.length > 1 ? `<span class="multi-day-badge">${allFns.length} Days</span>` : ''}</h2>
           <p class="muted-text">📞 ${escapeHtml(b.phone)} ${b.altPhone ? ` / ${escapeHtml(b.altPhone)}` : ''}</p>
         </div>
         <span class="status-badge badge-${escapeHtml(b.status)}">${escapeHtml(t(b.status))}</span>
       </div>
 
-      <div style="margin-top:12px; font-size:0.9rem;">
-        <p style="margin:4px 0;">📅 <strong>${escapeHtml(formatDisplayDate(b.date))}</strong> (${escapeHtml(b.slot || 'Full Day')})</p>
-        <p style="margin:4px 0;">🎉 ${escapeHtml(b.eventType || 'Event')}</p>
+      <div style="margin-top:10px; font-size:0.9rem;">
         ${b.venue ? `<p style="margin:4px 0;">📍 ${escapeHtml(b.venue)}</p>` : ''}
         ${b.notes ? `<p style="margin:4px 0; color:var(--text-muted);">📝 ${escapeHtml(b.notes)}</p>` : ''}
+        ${fnBlocksHtml}
       </div>
 
-      <div class="service-tags" style="margin-top:10px;">
-        ${(b.services || []).map((s) => `<span class="service-tag">${escapeHtml(s)}</span>`).join('')}
-      </div>
-
+      <!-- Payments & Installments -->
       <div class="card" style="margin-top:12px; padding:12px; background:var(--bg-elev);">
-        <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-          <span>Total: <strong>${formatINR(total)}</strong></span>
-          <span>Advance: <strong>${formatINR(adv)}</strong></span>
-          <span class="${due > 0 ? 'due-pill' : 'paid-pill'}">Due: ${formatINR(due)}</span>
+        <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:0.88rem;">
+          <span>Total: <strong>${formatINR(acct.total)}</strong></span>
+          <span>Recv: <strong>${formatINR(acct.received)}</strong></span>
+          <span class="${acct.due > 0 ? 'due-pill' : 'paid-pill'}">Due: ${formatINR(acct.due)}</span>
         </div>
-        ${
-          due > 0
-            ? `<div style="display:flex; gap:8px; margin-top:8px;">
-                 <input id="quick-pay-input" type="number" inputmode="numeric" min="1" placeholder="Add payment ₹" style="flex:1; padding:8px 10px; border-radius:9px; border:1px solid var(--border-soft); background:var(--bg-input); color:var(--text);" />
-                 <button id="btn-quick-pay" type="button" class="btn-primary-sm">+ Add ₹</button>
-               </div>`
-            : ''
-        }
+        ${paymentsHtml}
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px;">
+          <input id="quick-pay-input" type="number" inputmode="numeric" min="1" placeholder="Amount ₹" style="padding:8px 10px; border-radius:9px; border:1px solid var(--border-soft); background:var(--bg-input); color:var(--text);" />
+          <select id="quick-pay-mode" style="padding:8px 10px; border-radius:9px; border:1px solid var(--border-soft); background:var(--bg-input); color:var(--text);">
+            <option value="Cash">Cash</option>
+            <option value="UPI">UPI</option>
+            <option value="Bank">Bank</option>
+          </select>
+        </div>
+        <div style="display:flex; gap:6px; margin-top:6px;">
+          <input id="quick-pay-note" type="text" placeholder="Note (e.g. 2nd Payment)" style="flex:1; padding:8px 10px; border-radius:9px; border:1px solid var(--border-soft); background:var(--bg-input); color:var(--text);" />
+          <button id="btn-quick-pay" type="button" class="btn-primary-sm">+ Add Payment</button>
+        </div>
+      </div>
+
+      <!-- Expenses & Net Profit -->
+      <div class="card" style="margin-top:10px; padding:12px; background:var(--bg-elev);">
+        <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:0.88rem;">
+          <span>Kharch (Exp): <strong>${formatINR(acct.expenseTotal)}</strong></span>
+          <span class="${acct.netProfit >= 0 ? 'profit-pos' : 'profit-neg'}" style="font-weight:800;">
+            Net Bachat: ${formatINR(acct.netProfit)}
+          </span>
+        </div>
+        ${expensesHtml}
+        <div style="display:flex; gap:6px; margin-top:8px;">
+          <input id="quick-exp-title" type="text" placeholder="Kharch (Diesel, Labour...)" style="flex:1.4; padding:8px 10px; border-radius:9px; border:1px solid var(--border-soft); background:var(--bg-input); color:var(--text);" />
+          <input id="quick-exp-amt" type="number" inputmode="numeric" min="1" placeholder="₹" style="flex:0.8; padding:8px 10px; border-radius:9px; border:1px solid var(--border-soft); background:var(--bg-input); color:var(--text);" />
+          <button id="btn-quick-exp" type="button" class="btn-primary-sm">+ Kharch</button>
+        </div>
       </div>
 
       <div class="modal-actions-grid">
@@ -961,18 +1268,66 @@
 
     document.getElementById('detail-modal').classList.remove('hidden');
 
-    const quickPayBtn = document.getElementById('btn-quick-pay');
-    if (quickPayBtn) {
-      quickPayBtn.addEventListener('click', async () => {
-        const amt = Number(document.getElementById('quick-pay-input').value) || 0;
-        if (amt <= 0) return;
-        const updated = { ...b, advance: (Number(b.advance) || 0) + amt };
-        await putBooking(updated);
-        showToast(`Payment ${formatINR(amt)} added!`);
+    // Add installment
+    document.getElementById('btn-quick-pay').addEventListener('click', async () => {
+      const amt = Number(document.getElementById('quick-pay-input').value) || 0;
+      if (amt <= 0) {
+        showToast('Enter payment amount');
+        return;
+      }
+      const mode = document.getElementById('quick-pay-mode').value;
+      const note = document.getElementById('quick-pay-note').value.trim() || 'Installment';
+      const nextPayments = [
+        ...acct.payments,
+        { id: 'PAY-' + Date.now().toString(36), date: toIsoDate(new Date()), amount: amt, mode, note }
+      ];
+      const nextAdv = nextPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      await putBooking({ ...b, payments: nextPayments, advance: nextAdv });
+      showToast(`Payment ${formatINR(amt)} added!`);
+      renderAll();
+      openDetailModal(b.id);
+    });
+
+    // Delete installment
+    body.querySelectorAll('[data-del-pay]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const pid = btn.getAttribute('data-del-pay');
+        const nextPayments = acct.payments.filter((p) => p.id !== pid);
+        const nextAdv = nextPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+        await putBooking({ ...b, payments: nextPayments, advance: nextAdv });
         renderAll();
         openDetailModal(b.id);
       });
-    }
+    });
+
+    // Add expense
+    document.getElementById('btn-quick-exp').addEventListener('click', async () => {
+      const title = document.getElementById('quick-exp-title').value.trim();
+      const amt = Number(document.getElementById('quick-exp-amt').value) || 0;
+      if (!title || amt <= 0) {
+        showToast('Enter kharch name & amount');
+        return;
+      }
+      const nextExp = [
+        ...acct.expenses,
+        { id: 'EXP-' + Date.now().toString(36), date: toIsoDate(new Date()), title, amount: amt }
+      ];
+      await putBooking({ ...b, expenses: nextExp });
+      showToast(`Kharch ${formatINR(amt)} saved!`);
+      renderAll();
+      openDetailModal(b.id);
+    });
+
+    // Delete expense
+    body.querySelectorAll('[data-del-exp]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const eid = btn.getAttribute('data-del-exp');
+        const nextExp = acct.expenses.filter((ex) => ex.id !== eid);
+        await putBooking({ ...b, expenses: nextExp });
+        renderAll();
+        openDetailModal(b.id);
+      });
+    });
 
     document.getElementById('btn-modal-call').addEventListener('click', () => {
       if (!cleanPhone) {
@@ -1052,26 +1407,32 @@
 
   function exportCsv() {
     const headers = [
-      'ID', 'Date', 'Slot', 'Customer Name', 'Phone', 'Alt Phone', 'Venue',
-      'Event Type', 'Services', 'Total', 'Advance', 'Balance', 'Payment Mode', 'Status', 'Notes'
+      'ID', 'Primary Date', 'All Days', 'Slot', 'Customer Name', 'Phone', 'Alt Phone', 'Venue',
+      'Event Type', 'Services', 'Total', 'Received', 'Balance', 'Kharch (Expenses)', 'Net Profit', 'Payment Mode', 'Status', 'Notes'
     ];
     const csvCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const rows = state.bookings.map((b) => {
-      const total = Number(b.total) || 0;
-      const adv = Number(b.advance) || 0;
+      const acct = getBookingAccounting(b);
+      const allFns = getBookingFunctions(b);
+      const daysSummary = allFns
+        .map((fn) => `Day${fn.dayIndex}:${fn.date}(${fn.eventType})`)
+        .join(' | ');
       return [
         b.id,
         b.date,
+        daysSummary,
         b.slot,
         b.name,
         b.phone,
         b.altPhone || '',
         b.venue || '',
         b.eventType || '',
-        (b.services || []).join('; '),
-        total,
-        adv,
-        Math.max(0, total - adv),
+        getBookingAllServices(b).join('; '),
+        acct.total,
+        acct.received,
+        acct.due,
+        acct.expenseTotal,
+        acct.netProfit,
         b.payMode || '',
         b.status || '',
         b.notes || ''
@@ -1087,10 +1448,144 @@
     showToast('Excel CSV downloaded!');
   }
 
+  // Hisab-Kitab / Accounts Tab
+  function renderHisab() {
+    const periodEl = document.getElementById('hisab-period-label');
+    const allToggleEl = document.getElementById('hisab-all-toggle');
+    if (!periodEl || !allToggleEl) return;
+
+    const monthDate = new Date(state.hisabYear, state.hisabMonth, 1);
+    const monthTitle = monthDate.toLocaleDateString(
+      state.settings.lang === 'hi' ? 'hi-IN' : 'en-IN',
+      { month: 'long', year: 'numeric' }
+    );
+    periodEl.textContent = state.hisabAllTime ? t('hisabAllTime') : monthTitle;
+    allToggleEl.classList.toggle('active', state.hisabAllTime);
+
+    const monthPrefix = `${state.hisabYear}-${String(state.hisabMonth + 1).padStart(2, '0')}`;
+    const active = state.bookings.filter((b) => b.status !== 'cancelled');
+    const filtered = state.hisabAllTime
+      ? active
+      : active.filter((b) =>
+          getBookingFunctions(b).some((fn) => fn.date && fn.date.startsWith(monthPrefix))
+        );
+
+    let totalBilling = 0;
+    let totalReceived = 0;
+    let totalDue = 0;
+    let totalExpense = 0;
+    let cashSum = 0;
+    let upiBankSum = 0;
+    const dueBookings = [];
+
+    filtered.forEach((b) => {
+      const acct = getBookingAccounting(b);
+      totalBilling += acct.total;
+      totalReceived += acct.received;
+      totalDue += acct.due;
+      totalExpense += acct.expenseTotal;
+      if (acct.due > 0) dueBookings.push({ b, acct });
+      acct.payments.forEach((p) => {
+        const amt = Number(p.amount) || 0;
+        if ((p.mode || 'Cash') === 'Cash') cashSum += amt;
+        else upiBankSum += amt;
+      });
+    });
+
+    const netProfit = totalBilling - totalExpense;
+    const countLabel = state.settings.lang === 'hi' ? 'बुकिंग' : 'bookings';
+
+    document.getElementById('hisab-total-billing').textContent = formatINR(totalBilling);
+    document.getElementById('hisab-booking-count').textContent = `${filtered.length} ${countLabel}`;
+    document.getElementById('hisab-total-received').textContent = formatINR(totalReceived);
+    document.getElementById('hisab-mode-split').textContent = `Cash ${formatINR(cashSum)} • UPI/Bank ${formatINR(upiBankSum)}`;
+    document.getElementById('hisab-total-due').textContent = formatINR(totalDue);
+    document.getElementById('hisab-due-count').textContent = `${dueBookings.length} pending`;
+
+    const profitEl = document.getElementById('hisab-net-profit');
+    profitEl.textContent = formatINR(netProfit);
+    profitEl.className = `hisab-val ${netProfit >= 0 ? 'profit-pos' : 'profit-neg'}`;
+    document.getElementById('hisab-total-expense').textContent = `Kharch: ${formatINR(totalExpense)}`;
+
+    // Pending Udhari list
+    const dueListEl = document.getElementById('hisab-due-list');
+    if (dueBookings.length === 0) {
+      dueListEl.innerHTML = `<div class="empty-state" style="padding:12px;">${state.settings.lang === 'hi' ? 'कोई बकाया नहीं है! 🎉' : 'No pending dues in this period! 🎉'}</div>`;
+    } else {
+      dueListEl.innerHTML = '';
+      dueBookings.sort((x, y) => y.acct.due - x.acct.due).forEach(({ b, acct }) => {
+        const row = document.createElement('div');
+        row.className = 'booking-card status-' + (b.status || 'confirmed');
+        row.innerHTML = `
+          <div class="bc-top">
+            <div>
+              <h3 class="bc-name">${escapeHtml(b.name)}</h3>
+              <div class="bc-meta">📅 ${escapeHtml(formatDisplayDate(b.date))} • 📞 ${escapeHtml(b.phone)}</div>
+            </div>
+            <span class="due-pill">${formatINR(acct.due)}</span>
+          </div>
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            <button type="button" class="btn-call" style="flex:1; padding:8px; font-size:0.8rem;" data-due-call>📞 Call</button>
+            <button type="button" class="btn-whatsapp" style="flex:1.3; padding:8px; font-size:0.8rem;" data-due-wa>💬 Reminder</button>
+          </div>
+        `;
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('[data-due-call]') || e.target.closest('[data-due-wa]')) return;
+          openDetailModal(b.id);
+        });
+        row.querySelector('[data-due-call]').addEventListener('click', (e) => {
+          e.stopPropagation();
+          const clean = String(b.phone || '').replace(/\D/g, '');
+          if (window.AndroidBridge && window.AndroidBridge.dialPhone) window.AndroidBridge.dialPhone(clean);
+          else window.location.href = `tel:${clean}`;
+        });
+        row.querySelector('[data-due-wa]').addEventListener('click', (e) => {
+          e.stopPropagation();
+          openWhatsAppForBooking(b, buildPaymentReminderText(b));
+        });
+        dueListEl.appendChild(row);
+      });
+    }
+
+    // Event-wise Ledger & Profit
+    const ledgerEl = document.getElementById('hisab-ledger-list');
+    if (filtered.length === 0) {
+      ledgerEl.innerHTML = `<div class="empty-state" style="padding:12px;">${escapeHtml(t('noBookingsList'))}</div>`;
+    } else {
+      ledgerEl.innerHTML = '';
+      [...filtered]
+        .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+        .forEach((b) => {
+          const acct = getBookingAccounting(b);
+          const daysCount = getBookingFunctions(b).length;
+          const row = document.createElement('div');
+          row.className = 'booking-card status-' + (b.status || 'confirmed');
+          row.innerHTML = `
+            <div class="bc-top">
+              <div>
+                <h3 class="bc-name">${escapeHtml(b.name)}${daysCount > 1 ? `<span class="multi-day-badge">${daysCount} Days</span>` : ''}</h3>
+                <div class="bc-meta">📅 ${escapeHtml(formatDisplayDate(b.date))} • ${escapeHtml(b.eventType || 'Event')}</div>
+              </div>
+              <span class="${acct.netProfit >= 0 ? 'profit-pos' : 'profit-neg'}" style="font-weight:800; font-size:0.9rem;">
+                Profit: ${formatINR(acct.netProfit)}
+              </span>
+            </div>
+            <div class="bc-pay-row">
+              <span>Bill: <strong>${formatINR(acct.total)}</strong> • Recv: ${formatINR(acct.received)}</span>
+              <span>Kharch: <strong>${formatINR(acct.expenseTotal)}</strong></span>
+            </div>
+          `;
+          row.addEventListener('click', () => openDetailModal(b.id));
+          ledgerEl.appendChild(row);
+        });
+    }
+  }
+
   async function loadSampleData() {
     const today = new Date();
     const d1 = toIsoDate(today);
-    const d2 = addDaysIso(d1, 2);
+    const d1Next = addDaysIso(d1, 1);
+    const d2 = addDaysIso(d1, 3);
     const d3 = addDaysIso(d1, 5);
     const samples = [
       {
@@ -1100,13 +1595,29 @@
         altPhone: '',
         venue: 'Vrindavan Dham Guest House, Auraiya',
         date: d1,
-        slot: 'Night / Evening',
-        eventType: 'Wedding',
-        services: ['Photography', 'Drone Shoot', 'DJ On Wheels', 'BMW Car', 'Mirror Entry'],
-        notes: 'Baraat 7 PM arrival',
-        total: 65000,
-        advance: 25000,
+        slot: 'Full Day',
+        eventType: 'Haldi-Mehndi',
+        services: ['Haldi-Mehndi Decoration', 'Photography', 'DJ'],
+        extraFunctions: [
+          {
+            date: d1Next,
+            slot: 'Night / Evening',
+            eventType: 'Wedding',
+            services: ['Drone Shoot', 'DJ On Wheels', 'BMW Car', 'Mirror Entry']
+          }
+        ],
+        notes: '2-Day Haldi + Baraat package',
+        total: 85000,
+        advance: 45000,
         payMode: 'UPI / PhonePe / GPay',
+        payments: [
+          { id: 'PAY-D1', date: d1, amount: 25000, mode: 'UPI', note: 'Booking Advance' },
+          { id: 'PAY-D2', date: d1, amount: 20000, mode: 'Cash', note: 'Haldi Payment' }
+        ],
+        expenses: [
+          { id: 'EXP-D1', date: d1, title: 'Diesel & BMW Driver', amount: 4500 },
+          { id: 'EXP-D2', date: d1, title: 'Flower & Labour', amount: 14000 }
+        ],
         status: 'confirmed',
         updatedAt: new Date().toISOString()
       },
@@ -1120,10 +1631,17 @@
         slot: 'Full Day',
         eventType: 'Haldi-Mehndi',
         services: ['Haldi-Mehndi Decoration', 'Photography', 'DJ'],
+        extraFunctions: [],
         notes: 'Yellow & marigold flower theme',
         total: 22000,
         advance: 10000,
         payMode: 'Cash',
+        payments: [
+          { id: 'PAY-D3', date: d2, amount: 10000, mode: 'Cash', note: 'Advance' }
+        ],
+        expenses: [
+          { id: 'EXP-D3', date: d2, title: 'Decoration Material', amount: 6500 }
+        ],
         status: 'confirmed',
         updatedAt: new Date().toISOString()
       },
@@ -1137,10 +1655,15 @@
         slot: 'Day',
         eventType: 'Birthday',
         services: ['Balloon Decoration', 'Jumping Bouncing Jhula', 'Motu Patlu', 'Photography'],
+        extraFunctions: [],
         notes: 'Kids birthday party',
         total: 18000,
         advance: 5000,
         payMode: 'Cash',
+        payments: [
+          { id: 'PAY-D4', date: d3, amount: 5000, mode: 'Cash', note: 'Advance' }
+        ],
+        expenses: [],
         status: 'enquiry',
         updatedAt: new Date().toISOString()
       }
@@ -1159,6 +1682,7 @@
     renderCalendar();
     renderDayPanel();
     renderBookingsList();
+    renderHisab();
     renderLimitedItemsSettings();
   }
 
@@ -1215,6 +1739,48 @@
       openNewBookingForm(state.selectedDate);
     });
 
+    // Hisab navigation
+    document.getElementById('hisab-prev').addEventListener('click', () => {
+      state.hisabAllTime = false;
+      state.hisabMonth -= 1;
+      if (state.hisabMonth < 0) {
+        state.hisabMonth = 11;
+        state.hisabYear -= 1;
+      }
+      renderHisab();
+    });
+
+    document.getElementById('hisab-next').addEventListener('click', () => {
+      state.hisabAllTime = false;
+      state.hisabMonth += 1;
+      if (state.hisabMonth > 11) {
+        state.hisabMonth = 0;
+        state.hisabYear += 1;
+      }
+      renderHisab();
+    });
+
+    document.getElementById('hisab-all-toggle').addEventListener('click', () => {
+      state.hisabAllTime = !state.hisabAllTime;
+      renderHisab();
+    });
+
+    // Extra multi-day function button
+    document.getElementById('btn-add-extra-fn').addEventListener('click', () => {
+      const lastDate =
+        state.extraFunctions.length > 0
+          ? state.extraFunctions[state.extraFunctions.length - 1].date
+          : document.getElementById('field-date').value || toIsoDate(new Date());
+      state.extraFunctions.push({
+        date: lastDate ? addDaysIso(lastDate, 1) : toIsoDate(new Date()),
+        slot: 'Night / Evening',
+        eventType: 'Wedding',
+        services: []
+      });
+      renderExtraFunctions();
+      updateFormConflictBanner();
+    });
+
     // Search & filter
     document.getElementById('search-input').addEventListener('input', (e) => {
       state.searchQuery = e.target.value;
@@ -1267,7 +1833,51 @@
         return;
       }
 
+      const validExtras = state.extraFunctions.filter((fn) => fn && fn.date);
       const existingId = document.getElementById('field-id').value;
+      const totalVal = Number(document.getElementById('field-total').value) || 0;
+      const advInput = Number(document.getElementById('field-advance').value) || 0;
+      const payMode = document.getElementById('field-paymode').value;
+
+      let nextPayments = [];
+      if (existingId && state.editingPayments.length > 0) {
+        const prevSum = state.editingPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+        if (advInput === prevSum) {
+          nextPayments = [...state.editingPayments];
+        } else if (advInput > prevSum) {
+          nextPayments = [
+            ...state.editingPayments,
+            {
+              id: 'PAY-' + Date.now().toString(36),
+              date: toIsoDate(new Date()),
+              amount: advInput - prevSum,
+              mode: payMode,
+              note: 'Added on Edit'
+            }
+          ];
+        } else if (advInput > 0) {
+          nextPayments = [
+            {
+              id: 'PAY-' + Date.now().toString(36),
+              date: toIsoDate(new Date()),
+              amount: advInput,
+              mode: payMode,
+              note: 'Updated Advance'
+            }
+          ];
+        }
+      } else if (advInput > 0) {
+        nextPayments = [
+          {
+            id: 'PAY-' + Date.now().toString(36),
+            date: toIsoDate(new Date()),
+            amount: advInput,
+            mode: payMode,
+            note: 'Advance'
+          }
+        ];
+      }
+
       const booking = {
         id: existingId || `SWP-${Date.now().toString(36).toUpperCase()}`,
         name,
@@ -1278,10 +1888,13 @@
         slot: document.getElementById('field-slot').value,
         eventType: state.selectedEventType,
         services: [...state.selectedServices],
+        extraFunctions: validExtras,
         notes: document.getElementById('field-notes').value.trim(),
-        total: Number(document.getElementById('field-total').value) || 0,
-        advance: Number(document.getElementById('field-advance').value) || 0,
-        payMode: document.getElementById('field-paymode').value,
+        total: totalVal,
+        advance: advInput,
+        payMode,
+        payments: nextPayments,
+        expenses: existingId ? [...state.editingExpenses] : [],
         status: document.getElementById('field-status').value,
         updatedAt: new Date().toISOString()
       };

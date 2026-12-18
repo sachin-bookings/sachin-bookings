@@ -783,7 +783,7 @@ html, body {
   border-top: 1px solid var(--border);
   box-shadow: 0 -4px 16px rgba(92, 42, 32, 0.06);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   z-index: 40;
 }
 
@@ -907,6 +907,114 @@ html, body {
   font-size: 0.85rem;
   max-width: 90%;
   text-align: center;
+}
+
+/* Multi-Day Function Cards & Hisab-Kitab */
+.today-chip.active {
+  background: var(--maroon);
+  color: #FFFFFF;
+  border-color: var(--maroon);
+}
+
+.extra-fn-card {
+  background: #FFFDF9;
+  border: 1px dashed rgba(139, 30, 36, 0.35);
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.extra-fn-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.extra-fn-head strong {
+  color: var(--maroon);
+  font-size: 0.88rem;
+}
+
+.multi-day-badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid rgba(200, 138, 18, 0.3);
+  margin-left: 4px;
+}
+
+.fn-day-block {
+  background: #FAF6F0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-top: 6px;
+  font-size: 0.85rem;
+}
+
+.hisab-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.hisab-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 11px 10px;
+  box-shadow: 0 2px 10px rgba(92, 42, 32, 0.05);
+}
+
+.hisab-val {
+  display: block;
+  margin-top: 3px;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--maroon);
+}
+
+.hisab-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.profit-pos {
+  color: #15803D !important;
+}
+
+.profit-neg {
+  color: #B91C1C !important;
+}
+
+.ledger-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: #FAF6F0;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  margin-top: 5px;
+}
+
+.mini-del-btn {
+  background: #FEE2E2;
+  color: #B91C1C;
+  border: none;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 /* Print Receipt */
