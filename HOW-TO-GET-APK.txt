@@ -1,0 +1,28 @@
+======================================================================
+  SACHIN WEDDING & EVENTS PLANNER — FREE ANDROID APK KAISE BANAYEIN
+======================================================================
+
+Is folder me Android project + GitHub Actions auto-builder set kar diya
+gaya hai. Free me .apk file paane ke liye ye 4 aasan steps follow karein:
+
+1. https://github.com par apna free account banayein / login karein.
+2. Nayi Repository banayein (jaise: sachin-bookings) — "Create repository".
+3. Is folder ("sachin-booking-app") me terminal / PowerShell kholkar
+   neeche diye commands chalayein (APNA_USERNAME badal lein):
+
+     git init
+     git add .
+     git commit -m "Sachin Bookings App"
+     git branch -M main
+     git remote add origin https://github.com/APNA_USERNAME/sachin-bookings.git
+     git push -u origin main
+
+4. GitHub par apni repository me "Actions" tab kholein:
+   - "Build Android APK" workflow 2-3 minute me green tick (✓) ho jayega.
+   - Us par click karein -> neeche "Artifacts" me "Sachin-Bookings-APK"
+     download karein.
+   - Zip kholkar "app-debug.apk" apne phone me bhejein aur install kar lein!
+
+Note: Agar phone me install karte waqt "Install unknown apps" maange toh
+Allow kar dein. Is APK me internet ki zaroorat nahi padegi.
+======================================================================

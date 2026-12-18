@@ -1,0 +1,9 @@
+{
+  "appId": "com.sachin.bookings",
+  "appName": "Sachin Bookings",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#12080a",
+    "allowMixedContent": true
+  }
+}

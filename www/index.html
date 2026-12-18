@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#160b0c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Sachin Bookings" />
+  <title>Sachin Wedding &amp; Events Planner — Booking App</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top App Header -->
+    <header class="top-bar">
+      <div class="brand-wrap">
+        <img src="./icons/icon-192.png" alt="SR Logo" class="brand-logo" />
+        <div class="brand-text">
+          <h1 class="brand-title" data-i18n="appTitle">Sachin Bookings</h1>
+          <p class="brand-sub">Auraiya • 8948375983</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="btn-install" class="pill-btn pill-gold hidden" type="button" title="Install on Phone">
+          <span data-i18n="install">Install</span>
+        </button>
+        <button id="btn-lang" class="pill-btn" type="button" title="Switch Language">
+          EN / हिं
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Viewport -->
+    <main class="main-content">
+      <!-- VIEW 1: CALENDAR -->
+      <section id="view-calendar" class="view active" aria-label="Calendar">
+        <div class="stats-strip">
+          <div class="stat-card">
+            <span class="stat-label" data-i18n="statMonth">This Month</span>
+            <strong class="stat-value" id="stat-month-count">0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label" data-i18n="statUpcoming">Upcoming</span>
+            <strong class="stat-value" id="stat-upcoming-count">0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label" data-i18n="statBalance">Pending ₹</span>
+            <strong class="stat-value text-gold" id="stat-pending-amount">₹0</strong>
+          </div>
+        </div>
+
+        <div class="card calendar-card">
+          <div class="cal-header">
+            <button id="cal-prev" class="icon-btn" type="button" aria-label="Previous Month">‹</button>
+            <div class="cal-title-group">
+              <button id="cal-month-btn" class="cal-month-label" type="button">December 2026</button>
+              <button id="cal-today" class="today-chip" type="button" data-i18n="today">Today</button>
+            </div>
+            <button id="cal-next" class="icon-btn" type="button" aria-label="Next Month">›</button>
+          </div>
+
+          <div class="cal-weekdays">
+            <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+          </div>
+          <div id="cal-grid" class="cal-grid"></div>
+
+          <div class="cal-legend">
+            <span class="legend-item"><i class="dot dot-confirmed"></i> <span data-i18n="confirmed">Confirmed</span></span>
+            <span class="legend-item"><i class="dot dot-enquiry"></i> <span data-i18n="enquiry">Enquiry</span></span>
+            <span class="legend-item"><i class="dot dot-conflict"></i> <span data-i18n="conflictShort">Item Clash</span></span>
+          </div>
+        </div>
+
+        <!-- Selected Date Panel -->
+        <div class="card day-panel">
+          <div class="day-panel-head">
+            <div>
+              <h2 id="selected-date-title" class="day-title">Selected Date</h2>
+              <p id="selected-date-sub" class="day-sub">0 bookings</p>
+            </div>
+            <button id="btn-add-for-date" class="btn-primary-sm" type="button" data-i18n="addForDate">+ Book This Date</button>
+          </div>
+
+          <div id="day-availability" class="availability-box"></div>
+          <div id="day-bookings-list" class="bookings-stack"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: ALL BOOKINGS -->
+      <section id="view-bookings" class="view" aria-label="All Bookings">
+        <div class="search-wrap">
+          <input id="search-input" type="search" class="search-input" placeholder="Search name, phone, venue, service..." data-i18n-placeholder="searchPlaceholder" />
+        </div>
+
+        <div class="filter-scroll" id="booking-filters">
+          <button class="filter-chip active" data-filter="upcoming" type="button" data-i18n="filterUpcoming">Upcoming</button>
+          <button class="filter-chip" data-filter="today_tomorrow" type="button" data-i18n="filterSoon">Today &amp; Tomorrow</button>
+          <button class="filter-chip" data-filter="pending_payment" type="button" data-i18n="filterDue">Pending ₹</button>
+          <button class="filter-chip" data-filter="confirmed" type="button" data-i18n="confirmed">Confirmed</button>
+          <button class="filter-chip" data-filter="enquiry" type="button" data-i18n="enquiry">Enquiry</button>
+          <button class="filter-chip" data-filter="all" type="button" data-i18n="filterAll">All</button>
+        </div>
+
+        <div id="all-bookings-list" class="bookings-stack"></div>
+      </section>
+
+      <!-- VIEW 3: ADD / EDIT BOOKING -->
+      <section id="view-add" class="view" aria-label="Add Booking">
+        <form id="booking-form" class="booking-form" novalidate>
+          <input type="hidden" id="field-id" />
+
+          <div class="form-head">
+            <h2 id="form-heading" data-i18n="newBooking">New Booking</h2>
+            <button id="btn-reset-form" class="text-btn" type="button" data-i18n="clearForm">Clear</button>
+          </div>
+
+          <div id="conflict-banner" class="conflict-banner hidden" role="alert"></div>
+
+          <div class="card form-section">
+            <h3 class="section-title" data-i18n="secCustomer">1. Customer Details</h3>
+            <div class="field">
+              <label for="field-name"><span data-i18n="lblName">Customer Name</span> *</label>
+              <input id="field-name" type="text" required placeholder="e.g. Rahul Yadav" />
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="field-phone"><span data-i18n="lblPhone">Mobile Number</span> *</label>
+                <input id="field-phone" type="tel" inputmode="numeric" maxlength="15" required placeholder="10-digit number" />
+              </div>
+              <div class="field">
+                <label for="field-alt-phone" data-i18n="lblAltPhone">Alt. Phone</label>
+                <input id="field-alt-phone" type="tel" inputmode="numeric" maxlength="15" placeholder="Optional" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="field-venue" data-i18n="lblVenue">Venue / Address</label>
+              <input id="field-venue" type="text" placeholder="e.g. Vrindavan Dham Guest House, Auraiya" />
+            </div>
+          </div>
+
+          <div class="card form-section">
+            <h3 class="section-title" data-i18n="secEvent">2. Event &amp; Date</h3>
+            <div class="field-row">
+              <div class="field">
+                <label for="field-date"><span data-i18n="lblDate">Event Date</span> *</label>
+                <input id="field-date" type="date" required />
+              </div>
+              <div class="field">
+                <label for="field-slot" data-i18n="lblSlot">Time Slot</label>
+                <select id="field-slot">
+                  <option value="Night / Evening">Night / Evening</option>
+                  <option value="Day">Day</option>
+                  <option value="Full Day">Full Day</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label data-i18n="lblEventType">Event Type</label>
+              <div id="event-type-chips" class="chip-grid"></div>
+            </div>
+          </div>
+
+          <div class="card form-section">
+            <h3 class="section-title" data-i18n="secServices">3. Select Services</h3>
+            <div id="services-groups" class="services-groups"></div>
+            <div class="field" style="margin-top: 10px;">
+              <label for="field-notes" data-i18n="lblNotes">Extra Notes / Custom Items</label>
+              <textarea id="field-notes" rows="2" placeholder="Special instructions, stage size, timing, etc."></textarea>
+            </div>
+          </div>
+
+          <div class="card form-section">
+            <h3 class="section-title" data-i18n="secPayment">4. Payment &amp; Status</h3>
+            <div class="field-row">
+              <div class="field">
+                <label for="field-total" data-i18n="lblTotal">Total Amount (₹)</label>
+                <input id="field-total" type="number" inputmode="numeric" min="0" placeholder="0" />
+              </div>
+              <div class="field">
+                <label for="field-advance" data-i18n="lblAdvance">Advance Paid (₹)</label>
+                <input id="field-advance" type="number" inputmode="numeric" min="0" placeholder="0" />
+              </div>
+            </div>
+            <div class="balance-preview">
+              <span data-i18n="lblBalance">Balance Remaining:</span>
+              <strong id="preview-balance">₹0</strong>
+            </div>
+            <div class="field-row" style="margin-top: 10px;">
+              <div class="field">
+                <label for="field-paymode" data-i18n="lblPayMode">Payment Mode</label>
+                <select id="field-paymode">
+                  <option value="Cash">Cash</option>
+                  <option value="UPI / PhonePe / GPay">UPI / PhonePe / GPay</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="field-status" data-i18n="lblStatus">Booking Status</label>
+                <select id="field-status">
+                  <option value="confirmed">Confirmed</option>
+                  <option value="enquiry">Enquiry</option>
+                  <option value="completed">Completed</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" id="btn-cancel-edit" class="btn-secondary" data-i18n="cancel">Cancel</button>
+            <button type="submit" class="btn-primary" data-i18n="saveBooking">Save Booking</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- VIEW 4: MORE / TOOLS -->
+      <section id="view-more" class="view" aria-label="Tools and Settings">
+        <div class="card business-card">
+          <div class="bc-head">
+            <img src="./icons/icon-192.png" alt="SR" class="bc-logo" />
+            <div>
+              <h2>Sachin Wedding &amp; Events Planner</h2>
+              <p class="text-gold">हर खास पल को बनाएं यादगार...</p>
+            </div>
+          </div>
+          <p class="bc-line">📍 वृंदावन धाम गेस्ट हाउस के सामने, महावीर गंज, औरैया (UP)</p>
+          <p class="bc-line">📞 <a href="tel:8948375983">8948375983</a> • 📸 @sachin_wedding_planner_auraiya</p>
+        </div>
+
+        <div class="card tools-card">
+          <h3 class="section-title" data-i18n="installGuideTitle">Install as Phone App</h3>
+          <p class="muted-text" data-i18n="installGuideDesc">
+            Phone par normal app ki tarah chalane ke liye browser menu kholein aur "Add to Home Screen" / "Install App" par tap karein. Install hone ke baad yeh bina internet ke bhi chalega!
+          </p>
+          <button id="btn-install-card" class="btn-primary hidden" type="button" style="width:100%; margin-top:8px;" data-i18n="installNow">Install App Now</button>
+        </div>
+
+        <div class="card tools-card">
+          <h3 class="section-title" data-i18n="conflictSettingsTitle">Double-Booking Alert Items</h3>
+          <p class="muted-text" data-i18n="conflictSettingsDesc">
+            Jin items ki quantity limited hai unhe tick rakhein — same date par dobara book hone par alert milega:
+          </p>
+          <div id="limited-items-grid" class="chip-grid" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="card tools-card">
+          <h3 class="section-title" data-i18n="backupTitle">Backup &amp; Data Tools</h3>
+          <div class="tools-btn-grid">
+            <button id="btn-export-json" class="btn-secondary" type="button" data-i18n="exportJson">Export Backup (.json)</button>
+            <button id="btn-import-json" class="btn-secondary" type="button" data-i18n="importJson">Restore Backup (.json)</button>
+            <button id="btn-export-csv" class="btn-secondary" type="button" data-i18n="exportCsv">Export Excel (.csv)</button>
+            <button id="btn-load-demo" class="btn-secondary" type="button" data-i18n="loadDemo">Load Sample Data</button>
+            <button id="btn-clear-all" class="btn-danger" type="button" data-i18n="clearAll">Delete All Data</button>
+          </div>
+          <input id="import-file-input" type="file" accept=".json,application/json" class="hidden" />
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Mobile Navigation -->
+    <nav class="bottom-nav" aria-label="Main Navigation">
+      <button class="nav-btn active" data-view="calendar" type="button">
+        <span class="nav-icon">📅</span>
+        <span class="nav-label" data-i18n="navCalendar">Calendar</span>
+      </button>
+      <button class="nav-btn" data-view="bookings" type="button">
+        <span class="nav-icon">📋</span>
+        <span class="nav-label" data-i18n="navBookings">Bookings</span>
+      </button>
+      <button class="nav-btn nav-add" data-view="add" type="button">
+        <span class="nav-plus">＋</span>
+        <span class="nav-label" data-i18n="navAdd">Add</span>
+      </button>
+      <button class="nav-btn" data-view="more" type="button">
+        <span class="nav-icon">⚙️</span>
+        <span class="nav-label" data-i18n="navMore">Tools</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Booking Detail Bottom Sheet Modal -->
+  <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-handle"></div>
+      <div id="detail-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Message -->
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <!-- Printable Receipt (Only visible during print) -->
+  <div id="print-receipt" class="print-only"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
