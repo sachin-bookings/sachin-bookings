@@ -819,6 +819,53 @@
     return `https://wa.me/${waPhone}?text=${encodeURIComponent(buildSlipText(b))}`;
   }
 
+  function openWhatsAppForBooking(b) {
+    const slipText = buildSlipText(b);
+    const waPhone = getWhatsAppPhone(b.phone);
+    if (window.AndroidBridge && typeof window.AndroidBridge.openWhatsApp === 'function') {
+      window.AndroidBridge.openWhatsApp(waPhone, slipText);
+    } else {
+      window.open(buildWhatsAppUrl(b), '_blank', 'noopener');
+    }
+  }
+
+  function closePostSaveModal() {
+    document.getElementById('post-save-modal').classList.add('hidden');
+  }
+
+  function openPostSavePrompt(b, isEdit) {
+    const isHi = state.settings.lang === 'hi';
+    const title = isHi
+      ? (isEdit ? 'बुकिंग अपडेट हो गई! ✅' : 'बुकिंग सेव हो गई! ✅')
+      : (isEdit ? 'Booking Updated! ✅' : 'Booking Saved! ✅');
+    const question = isHi
+      ? `क्या <strong>${escapeHtml(b.name)}</strong> (${escapeHtml(b.phone)}) को WhatsApp पर बुकिंग स्लिप भेजनी है?`
+      : `Send booking confirmation to <strong>${escapeHtml(b.name)}</strong> (${escapeHtml(b.phone)}) on WhatsApp?`;
+    const sendLabel = isHi ? '💬 हाँ, WhatsApp भेजें' : '💬 Yes, Send WhatsApp';
+    const laterLabel = isHi ? 'बाद में' : 'Later';
+
+    const body = document.getElementById('post-save-modal-body');
+    body.innerHTML = `
+      <h2 style="margin:0 0 6px; color:var(--maroon); font-size:1.15rem;">${title}</h2>
+      <p style="margin:0 0 12px; font-size:0.95rem; color:var(--text);">${question}</p>
+      <div class="card" style="padding:10px 12px; margin-bottom:14px; background:var(--bg-elev); font-size:0.85rem;">
+        <div>📅 <strong>${escapeHtml(formatDisplayDate(b.date))}</strong> • ${escapeHtml(b.eventType || 'Event')}</div>
+        <div style="margin-top:4px;">💰 Total: <strong>${formatINR(b.total)}</strong> • Adv: ${formatINR(b.advance)} • Due: <strong>${formatINR(Math.max(0, (Number(b.total) || 0) - (Number(b.advance) || 0)))}</strong></div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1.6fr; gap:10px;">
+        <button id="btn-post-later" type="button" class="btn-secondary">${laterLabel}</button>
+        <button id="btn-post-whatsapp" type="button" class="btn-whatsapp">${sendLabel}</button>
+      </div>
+    `;
+
+    document.getElementById('post-save-modal').classList.remove('hidden');
+    document.getElementById('btn-post-later').addEventListener('click', closePostSaveModal);
+    document.getElementById('btn-post-whatsapp').addEventListener('click', () => {
+      closePostSaveModal();
+      openWhatsAppForBooking(b);
+    });
+  }
+
   function printReceipt(b) {
     const total = Number(b.total) || 0;
     const adv = Number(b.advance) || 0;
@@ -940,13 +987,7 @@
     });
 
     document.getElementById('btn-modal-whatsapp').addEventListener('click', () => {
-      const slipText = buildSlipText(b);
-      const waPhone = getWhatsAppPhone(b.phone);
-      if (window.AndroidBridge && typeof window.AndroidBridge.openWhatsApp === 'function') {
-        window.AndroidBridge.openWhatsApp(waPhone, slipText);
-      } else {
-        window.open(buildWhatsAppUrl(b), '_blank', 'noopener');
-      }
+      openWhatsAppForBooking(b);
     });
 
     document.getElementById('btn-modal-copy').addEventListener('click', async () => {
@@ -1254,11 +1295,17 @@
       renderAll();
       switchView('calendar');
       showToast(existingId ? 'Booking updated!' : 'Booking saved!');
+      if (booking.status !== 'cancelled') {
+        openPostSavePrompt(booking, Boolean(existingId));
+      }
     });
 
     // Modal backdrop close
     document.getElementById('detail-modal').addEventListener('click', (e) => {
       if (e.target.id === 'detail-modal') closeDetailModal();
+    });
+    document.getElementById('post-save-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'post-save-modal') closePostSaveModal();
     });
 
     // Backup tools
