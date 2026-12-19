@@ -166,7 +166,8 @@
 
           <div class="card form-section">
             <h3 class="section-title" data-i18n="secServices">3. Select Services</h3>
-            <div id="services-groups" class="services-groups"></div>
+            <div id="services-groups" class="picker-categories"></div>
+            <div id="primary-selected-tags" class="service-tags"></div>
             <div class="field" style="margin-top: 10px;">
               <label for="field-notes" data-i18n="lblNotes">Extra Notes / Custom Items</label>
               <textarea id="field-notes" rows="2" placeholder="Special instructions, stage size, timing, etc."></textarea>
@@ -301,6 +302,24 @@
         </div>
 
         <div class="card tools-card">
+          <h3 class="section-title" data-i18n="customServicesTitle">Add / Manage Custom Services</h3>
+          <p class="muted-text" data-i18n="customServicesDesc">
+            Apni nayi services (jaise Rajwadi Stage, Cold Pyro, LED Wall) category chunkar yahan add karein:
+          </p>
+          <div class="field-row" style="margin-top:8px;">
+            <select id="custom-svc-cat" style="padding:10px; border-radius:10px; border:1px solid var(--border-soft); background:var(--bg-input); color:var(--text);">
+              <option value="photo">Photo &amp; Video</option>
+              <option value="sound">DJ + Band</option>
+              <option value="decor">Stage Decoration</option>
+              <option value="cars_fun">Cars &amp; Bagghi</option>
+            </select>
+            <input id="custom-svc-name" type="text" placeholder="Service name..." style="padding:10px; border-radius:10px; border:1px solid var(--border-soft); background:var(--bg-input); color:var(--text);" />
+          </div>
+          <button id="btn-add-custom-svc" type="button" class="btn-primary-sm" style="width:100%; margin-top:8px;" data-i18n="btnAddCustomSvc">+ Add New Service</button>
+          <div id="custom-services-list" class="service-tags" style="margin-top:10px;"></div>
+        </div>
+
+        <div class="card tools-card">
           <h3 class="section-title" data-i18n="conflictSettingsTitle">Double-Booking Alert Items</h3>
           <p class="muted-text" data-i18n="conflictSettingsDesc">
             Jin items ki quantity limited hai unhe tick rakhein — same date par dobara book hone par alert milega:
@@ -360,6 +379,19 @@
     <div class="modal-sheet">
       <div class="modal-handle"></div>
       <div id="post-save-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Service Multi-Select Dropdown Modal -->
+  <div id="service-picker-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-handle"></div>
+      <div class="picker-head">
+        <h3 class="section-title" style="margin:0;" id="picker-modal-title">Select Services</h3>
+        <button id="btn-picker-done" type="button" class="btn-primary-sm">Done</button>
+      </div>
+      <input id="picker-search" type="search" class="search-input" placeholder="Search service..." style="margin-bottom:10px; padding:10px 12px;" />
+      <div id="picker-categories" class="picker-categories"></div>
     </div>
   </div>
 

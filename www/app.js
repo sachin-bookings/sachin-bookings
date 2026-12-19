@@ -19,34 +19,51 @@
   const SERVICE_GROUPS = [
     {
       id: 'photo',
-      titleEn: 'Photo & Video',
-      titleHi: 'फोटो और वीडियो',
+      titleEn: '📸 Photo & Video',
+      titleHi: '📸 फोटो और वीडियो',
       items: ['Photography', 'Videography', 'Drone Shoot', 'Cinematic Video', 'Live Telecast']
     },
     {
       id: 'sound',
-      titleEn: 'DJ & Band',
-      titleHi: 'डीजे और बैंड',
+      titleEn: '🎵 DJ + Band',
+      titleHi: '🎵 डीजे और बैंड',
       items: ['DJ', 'DJ On Wheels', 'Dhol & Band']
     },
     {
       id: 'decor',
-      titleEn: 'Decoration',
-      titleHi: 'डेकोरेशन / सजावट',
+      titleEn: '🎀 Stage Decoration',
+      titleHi: '🎀 स्टेज डेकोरेशन / सजावट',
       items: [
+        'Stage Decoration',
+        'Wedding Stage Decoration',
+        'Birthday Stage Decoration',
+        'Engagement Stage Decoration',
+        'Reception Decoration',
+        'Sangeet Decoration',
+        'Haldi-Mehndi Decoration',
+        'Mandap Decoration',
+        'Flower Decoration',
+        'Welcome Gate Decoration',
+        'Gallery Decoration',
+        'Sitting Area Decoration',
         'Open Ground Stage',
         'Mirror Entry',
         'Fog Entry',
+        'Launcher Decoration',
         'Balloon Decoration',
-        'Haldi-Mehndi Decoration',
+        'Welcome Baby Decoration',
+        'Welcome Baby Boy/Girl',
+        'Baby Shower Decoration',
+        'Anniversary Decoration',
+        'Surprise Room Decoration',
         'Ghar ki Sajawat'
       ]
     },
     {
       id: 'cars_fun',
-      titleEn: 'Cars & Kids / Entry Fun',
-      titleHi: 'कार और मनोरंजन',
-      items: ['BMW Car', 'Car Services', 'Motu Patlu', 'Panda', 'Gorilla', 'Jumping Bouncing Jhula']
+      titleEn: '🚗 Cars & Bagghi / Kids Fun',
+      titleHi: '🚗 कार, बग्गी और मनोरंजन',
+      items: ['BMW Car', 'Car Services', 'Bagghi / Ghodi', 'Motu Patlu', 'Panda', 'Gorilla', 'Jumping Bouncing Jhula']
     }
   ];
 
@@ -54,6 +71,7 @@
 
   const DEFAULT_LIMITED_ITEMS = [
     'BMW Car',
+    'Bagghi / Ghodi',
     'DJ On Wheels',
     'Jumping Bouncing Jhula',
     'Gorilla',
@@ -93,6 +111,7 @@
       lblSlot: 'Time Slot',
       lblEventType: 'Event Type',
       secServices: '3. Select Services',
+      selectServicesPlaceholder: 'Select Services (Photo, DJ, Stage, Cars & Bagghi)',
       lblNotes: 'Extra Notes / Custom Items',
       secPayment: '4. Payment & Status',
       lblTotal: 'Total Amount (₹)',
@@ -106,6 +125,9 @@
       installGuideDesc:
         'To run like a phone app, open your browser menu and tap "Add to Home Screen" or "Install App". Once installed, it works offline too!',
       installNow: 'Install App Now',
+      customServicesTitle: 'Add / Manage Custom Services',
+      customServicesDesc: 'Add your own services (like Rajwadi Stage, Cold Pyro, LED Wall) into any category:',
+      btnAddCustomSvc: '+ Add New Service',
       conflictSettingsTitle: 'Double-Booking Alert Items',
       conflictSettingsDesc:
         'Keep limited items ticked — you will get a warning if the same item is booked twice on the same date:',
@@ -167,6 +189,7 @@
       lblSlot: 'समय',
       lblEventType: 'कार्यक्रम का प्रकार',
       secServices: '3. सेवाएं चुनें',
+      selectServicesPlaceholder: 'सेवाएं चुनें (Photo, DJ, Stage, Cars & Bagghi)',
       lblNotes: 'अन्य जानकारी / नोट्स',
       secPayment: '4. पेमेंट और स्टेटस',
       lblTotal: 'कुल रकम (₹)',
@@ -180,6 +203,9 @@
       installGuideDesc:
         'फोन में ऐप की तरह चलाने के लिए ब्राउज़र के मेन्यू में "Add to Home Screen" या "Install App" दबाएं। इसके बाद यह बिना इंटरनेट के भी चलेगा!',
       installNow: 'अभी ऐप इंस्टॉल करें',
+      customServicesTitle: 'अपनी नई सर्विस जोड़ें (Custom Services)',
+      customServicesDesc: 'अपनी कोई भी नई सर्विस (जैसे राजवाड़ी स्टेज, कोल्ड पायरो, LED वॉल) कैटेगरी चुनकर यहाँ जोड़ें:',
+      btnAddCustomSvc: '+ नई सर्विस जोड़ें',
       conflictSettingsTitle: 'डबल-बुकिंग अलर्ट आइटम',
       conflictSettingsDesc:
         'जिन चीजों की संख्या सीमित है उन्हें चुनें — एक ही तारीख पर दोबारा बुक होने पर चेतावनी दिखेगी:',
@@ -229,6 +255,10 @@
     extraFunctions: [],
     editingPayments: [],
     editingExpenses: [],
+    pickerTarget: 'primary',
+    pickerOpenCats: new Set(),
+    formOpenCats: new Set(),
+    pickerSearch: '',
     settings: loadSettings(),
     deferredInstallPrompt: null,
     db: null
@@ -274,21 +304,60 @@
   }
 
   function loadSettings() {
+    const emptyCustom = { photo: [], sound: [], decor: [], cars_fun: [] };
     try {
       const raw = localStorage.getItem(LS_SETTINGS_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
+        const cs = parsed.customServices && typeof parsed.customServices === 'object'
+          ? { ...emptyCustom, ...parsed.customServices }
+          : emptyCustom;
         return {
           lang: parsed.lang === 'hi' ? 'hi' : 'en',
           limitedItems: Array.isArray(parsed.limitedItems)
             ? parsed.limitedItems
-            : [...DEFAULT_LIMITED_ITEMS]
+            : [...DEFAULT_LIMITED_ITEMS],
+          customServices: cs
         };
       }
     } catch (_) {
       // ignore storage errors
     }
-    return { lang: 'en', limitedItems: [...DEFAULT_LIMITED_ITEMS] };
+    return { lang: 'en', limitedItems: [...DEFAULT_LIMITED_ITEMS], customServices: emptyCustom };
+  }
+
+  function getCategoryItems(group) {
+    const extras = (state.settings.customServices && state.settings.customServices[group.id]) || [];
+    return [...group.items, ...extras];
+  }
+
+  function getAllServices() {
+    return SERVICE_GROUPS.flatMap((g) => getCategoryItems(g));
+  }
+
+  function addCustomService(catId, rawName) {
+    const name = String(rawName || '').trim();
+    if (!name) return false;
+    if (!state.settings.customServices) {
+      state.settings.customServices = { photo: [], sound: [], decor: [], cars_fun: [] };
+    }
+    const existingAll = getAllServices().map((s) => s.toLowerCase());
+    if (existingAll.includes(name.toLowerCase())) {
+      showToast('Service already exists');
+      return false;
+    }
+    const list = state.settings.customServices[catId] || [];
+    list.push(name);
+    state.settings.customServices[catId] = list;
+    saveSettings();
+    return true;
+  }
+
+  function removeCustomService(catId, name) {
+    if (!state.settings.customServices || !Array.isArray(state.settings.customServices[catId])) return;
+    state.settings.customServices[catId] = state.settings.customServices[catId].filter((s) => s !== name);
+    state.settings.limitedItems = state.settings.limitedItems.filter((s) => s !== name);
+    saveSettings();
   }
 
   function saveSettings() {
@@ -810,34 +879,215 @@
     });
   }
 
-  function renderServicesGroups() {
-    const wrap = document.getElementById('services-groups');
+  function getPickerSelectedSet() {
+    if (state.pickerTarget === 'primary') {
+      return state.selectedServices;
+    }
+    const fn = state.extraFunctions[state.pickerTarget];
+    return new Set(fn && Array.isArray(fn.services) ? fn.services : []);
+  }
+
+  function setPickerSelectedSet(nextSet) {
+    if (state.pickerTarget === 'primary') {
+      state.selectedServices = nextSet;
+    } else if (state.extraFunctions[state.pickerTarget]) {
+      state.extraFunctions[state.pickerTarget].services = [...nextSet];
+    }
+  }
+
+  function openServicePicker(target = 'primary') {
+    state.pickerTarget = target;
+    state.pickerSearch = '';
+    const searchEl = document.getElementById('picker-search');
+    if (searchEl) searchEl.value = '';
+    const titleEl = document.getElementById('picker-modal-title');
+    if (titleEl) {
+      titleEl.textContent =
+        target === 'primary'
+          ? (state.settings.lang === 'hi' ? 'सेवाएं चुनें' : 'Select Services')
+          : `Day ${Number(target) + 2} Services`;
+    }
+    renderServicePicker();
+    document.getElementById('service-picker-modal').classList.remove('hidden');
+  }
+
+  function closeServicePicker() {
+    document.getElementById('service-picker-modal').classList.add('hidden');
+    renderServicesGroups();
+    renderExtraFunctions();
+    updateFormConflictBanner();
+  }
+
+  function renderServicePicker() {
+    const wrap = document.getElementById('picker-categories');
+    const doneBtn = document.getElementById('btn-picker-done');
+    if (!wrap) return;
+
+    const selectedSet = getPickerSelectedSet();
+    const q = state.pickerSearch.trim().toLowerCase();
+    if (doneBtn) {
+      doneBtn.textContent =
+        state.settings.lang === 'hi'
+          ? `हो गया (${selectedSet.size})`
+          : `Done (${selectedSet.size})`;
+    }
+
     wrap.innerHTML = '';
     SERVICE_GROUPS.forEach((group) => {
-      const block = document.createElement('div');
-      block.className = 'service-group-block';
+      const catItems = getCategoryItems(group);
+      const matchedItems = q
+        ? catItems.filter((i) => i.toLowerCase().includes(q))
+        : catItems;
+      if (q && matchedItems.length === 0) return;
+
+      const isOpen = q ? true : state.pickerOpenCats.has(group.id);
+      const countInCat = catItems.filter((i) => selectedSet.has(i)).length;
       const title = state.settings.lang === 'hi' ? group.titleHi : group.titleEn;
-      block.innerHTML = `<h4 class="service-group-title">${escapeHtml(title)}</h4>`;
-      const grid = document.createElement('div');
-      grid.className = 'chip-grid';
 
-      group.items.forEach((item) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `select-chip ${state.selectedServices.has(item) ? 'selected' : ''}`;
-        btn.textContent = item;
-        btn.addEventListener('click', () => {
-          if (state.selectedServices.has(item)) state.selectedServices.delete(item);
-          else state.selectedServices.add(item);
-          renderServicesGroups();
-          updateFormConflictBanner();
-        });
-        grid.appendChild(btn);
+      const card = document.createElement('div');
+      card.className = 'picker-cat-card';
+
+      const headBtn = document.createElement('button');
+      headBtn.type = 'button';
+      headBtn.className = 'picker-cat-btn';
+      headBtn.innerHTML = `
+        <span>${escapeHtml(title)}</span>
+        <span class="picker-cat-count">${countInCat > 0 ? `${countInCat} selected ` : ''}${isOpen ? '▴' : '▾'}</span>
+      `;
+      headBtn.addEventListener('click', () => {
+        if (state.pickerOpenCats.has(group.id)) state.pickerOpenCats.delete(group.id);
+        else state.pickerOpenCats.add(group.id);
+        renderServicePicker();
       });
+      card.appendChild(headBtn);
 
-      block.appendChild(grid);
-      wrap.appendChild(block);
+      if (isOpen) {
+        const body = document.createElement('div');
+        body.className = 'picker-cat-body';
+        const grid = document.createElement('div');
+        grid.className = 'chip-grid';
+
+        matchedItems.forEach((item) => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = `select-chip ${selectedSet.has(item) ? 'selected' : ''}`;
+          chip.textContent = selectedSet.has(item) ? `✓ ${item}` : item;
+          chip.addEventListener('click', () => {
+            const next = getPickerSelectedSet();
+            if (next.has(item)) next.delete(item);
+            else next.add(item);
+            setPickerSelectedSet(next);
+            renderServicePicker();
+          });
+          grid.appendChild(chip);
+        });
+
+        body.appendChild(grid);
+        card.appendChild(body);
+      }
+
+      wrap.appendChild(card);
     });
+  }
+
+  function renderServicesGroups() {
+    const wrap = document.getElementById('services-groups');
+    const tagsEl = document.getElementById('primary-selected-tags');
+    if (!wrap) return;
+
+    wrap.innerHTML = '';
+    SERVICE_GROUPS.forEach((group) => {
+      const catItems = getCategoryItems(group);
+      const isOpen = state.formOpenCats.has(group.id);
+      const countInCat = catItems.filter((i) => state.selectedServices.has(i)).length;
+      const title = state.settings.lang === 'hi' ? group.titleHi : group.titleEn;
+
+      const card = document.createElement('div');
+      card.className = 'picker-cat-card';
+
+      const headBtn = document.createElement('button');
+      headBtn.type = 'button';
+      headBtn.className = 'picker-cat-btn';
+      headBtn.innerHTML = `
+        <span>${escapeHtml(title)}</span>
+        <span class="picker-cat-count">${countInCat > 0 ? `${countInCat} selected ` : ''}${isOpen ? '▴' : '▾'}</span>
+      `;
+      headBtn.addEventListener('click', () => {
+        if (state.formOpenCats.has(group.id)) state.formOpenCats.delete(group.id);
+        else state.formOpenCats.add(group.id);
+        renderServicesGroups();
+      });
+      card.appendChild(headBtn);
+
+      if (isOpen) {
+        const body = document.createElement('div');
+        body.className = 'picker-cat-body';
+        const grid = document.createElement('div');
+        grid.className = 'chip-grid';
+
+        catItems.forEach((item) => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = `select-chip ${state.selectedServices.has(item) ? 'selected' : ''}`;
+          chip.textContent = state.selectedServices.has(item) ? `✓ ${item}` : item;
+          chip.addEventListener('click', () => {
+            if (state.selectedServices.has(item)) state.selectedServices.delete(item);
+            else state.selectedServices.add(item);
+            renderServicesGroups();
+            updateFormConflictBanner();
+          });
+          grid.appendChild(chip);
+        });
+
+        // Inline quick-add custom service inside this category
+        const addRow = document.createElement('div');
+        addRow.style.cssText = 'display:flex; gap:6px; margin-top:10px; padding-top:8px; border-top:1px dashed var(--border-soft);';
+        addRow.innerHTML = `
+          <input type="text" placeholder="Add new in ${escapeHtml(group.titleEn.replace(/^[^\w]+/, ''))}..." style="flex:1; padding:7px 9px; font-size:0.82rem; border-radius:8px; border:1px solid var(--border-soft); background:var(--bg-input); color:var(--text);" />
+          <button type="button" class="today-chip" style="padding:6px 10px;">+ Add</button>
+        `;
+        const inputEl = addRow.querySelector('input');
+        addRow.querySelector('button').addEventListener('click', () => {
+          const val = inputEl.value.trim();
+          if (!val) return;
+          if (addCustomService(group.id, val)) {
+            state.selectedServices.add(val);
+            renderServicesGroups();
+            renderCustomServicesManager();
+            renderLimitedItemsSettings();
+            updateFormConflictBanner();
+            showToast(`Added "${val}"!`);
+          }
+        });
+
+        body.appendChild(grid);
+        body.appendChild(addRow);
+        card.appendChild(body);
+      }
+
+      wrap.appendChild(card);
+    });
+
+    if (tagsEl) {
+      tagsEl.innerHTML = '';
+      const count = state.selectedServices.size;
+      if (count > 0) {
+        tagsEl.style.marginTop = '8px';
+        [...state.selectedServices].forEach((item) => {
+          const tag = document.createElement('span');
+          tag.className = 'removable-tag';
+          tag.innerHTML = `${escapeHtml(item)} <button type="button" aria-label="Remove">×</button>`;
+          tag.querySelector('button').addEventListener('click', () => {
+            state.selectedServices.delete(item);
+            renderServicesGroups();
+            updateFormConflictBanner();
+          });
+          tagsEl.appendChild(tag);
+        });
+      } else {
+        tagsEl.style.marginTop = '0';
+      }
+    }
   }
 
   function updateBalancePreview() {
@@ -882,25 +1132,33 @@
         </div>
         <div class="field" style="margin-bottom:0;">
           <label>Services for Day ${idx + 2}</label>
-          <div class="chip-grid" data-fn-services="${idx}"></div>
+          <button type="button" class="dropdown-trigger" data-fn-picker="${idx}">
+            <span>${(fn.services || []).length > 0 ? `${fn.services.length} Service(s) Selected` : `Select Services for Day ${idx + 2}`}</span>
+            <span class="dropdown-arrow">▾</span>
+          </button>
+          <div class="service-tags" data-fn-tags="${idx}"></div>
         </div>
       `;
 
-      const svcGrid = card.querySelector(`[data-fn-services="${idx}"]`);
-      const selectedSet = new Set(fn.services || []);
-      ALL_SERVICES.forEach((item) => {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = `select-chip ${selectedSet.has(item) ? 'selected' : ''}`;
-        chip.textContent = item;
-        chip.addEventListener('click', () => {
-          if (selectedSet.has(item)) selectedSet.delete(item);
-          else selectedSet.add(item);
-          state.extraFunctions[idx].services = [...selectedSet];
-          renderExtraFunctions();
-          updateFormConflictBanner();
+      const tagsWrap = card.querySelector(`[data-fn-tags="${idx}"]`);
+      const fnServices = Array.isArray(fn.services) ? fn.services : [];
+      if (fnServices.length > 0) {
+        tagsWrap.style.marginTop = '8px';
+        fnServices.forEach((item) => {
+          const tag = document.createElement('span');
+          tag.className = 'removable-tag';
+          tag.innerHTML = `${escapeHtml(item)} <button type="button" aria-label="Remove">×</button>`;
+          tag.querySelector('button').addEventListener('click', () => {
+            state.extraFunctions[idx].services = state.extraFunctions[idx].services.filter((s) => s !== item);
+            renderExtraFunctions();
+            updateFormConflictBanner();
+          });
+          tagsWrap.appendChild(tag);
         });
-        svcGrid.appendChild(chip);
+      }
+
+      card.querySelector(`[data-fn-picker="${idx}"]`).addEventListener('click', () => {
+        openServicePicker(idx);
       });
 
       card.querySelector(`[data-remove-fn="${idx}"]`).addEventListener('click', () => {
@@ -963,6 +1221,7 @@
     document.getElementById('field-status').value = 'confirmed';
     state.selectedEventType = 'Wedding';
     state.selectedServices = new Set();
+    state.formOpenCats = new Set();
     state.extraFunctions = [];
     state.editingPayments = [];
     state.editingExpenses = [];
@@ -992,6 +1251,7 @@
 
     state.selectedEventType = booking.eventType || 'Wedding';
     state.selectedServices = new Set(booking.services || []);
+    state.formOpenCats = new Set();
     state.extraFunctions = Array.isArray(booking.extraFunctions)
       ? booking.extraFunctions.map((fn) => ({ ...fn, services: [...(fn.services || [])] }))
       : [];
@@ -1369,12 +1629,40 @@
     document.getElementById('detail-modal').classList.add('hidden');
   }
 
-  // Limited Items Settings
+  // Custom Services Manager & Limited Items Settings
+  function renderCustomServicesManager() {
+    const listEl = document.getElementById('custom-services-list');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+    const cs = state.settings.customServices || {};
+    let total = 0;
+    SERVICE_GROUPS.forEach((group) => {
+      const items = cs[group.id] || [];
+      items.forEach((name) => {
+        total += 1;
+        const tag = document.createElement('span');
+        tag.className = 'removable-tag';
+        tag.innerHTML = `${escapeHtml(name)} <button type="button" aria-label="Remove">×</button>`;
+        tag.querySelector('button').addEventListener('click', () => {
+          removeCustomService(group.id, name);
+          renderCustomServicesManager();
+          renderLimitedItemsSettings();
+          renderServicesGroups();
+          showToast(`Removed "${name}"`);
+        });
+        listEl.appendChild(tag);
+      });
+    });
+    if (total === 0) {
+      listEl.innerHTML = `<span class="muted-text" style="font-size:0.8rem;">${state.settings.lang === 'hi' ? 'अभी कोई नई कस्टम सर्विस नहीं जोड़ी गई है।' : 'No custom services added yet.'}</span>`;
+    }
+  }
+
   function renderLimitedItemsSettings() {
     const grid = document.getElementById('limited-items-grid');
     grid.innerHTML = '';
     const activeSet = new Set(state.settings.limitedItems);
-    ALL_SERVICES.forEach((item) => {
+    getAllServices().forEach((item) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `select-chip ${activeSet.has(item) ? 'selected' : ''}`;
@@ -1683,6 +1971,7 @@
     renderDayPanel();
     renderBookingsList();
     renderHisab();
+    renderCustomServicesManager();
     renderLimitedItemsSettings();
   }
 
@@ -1764,6 +2053,30 @@
       state.hisabAllTime = !state.hisabAllTime;
       renderHisab();
     });
+
+    document.getElementById('btn-picker-done').addEventListener('click', closeServicePicker);
+    document.getElementById('picker-search').addEventListener('input', (e) => {
+      state.pickerSearch = e.target.value;
+      renderServicePicker();
+    });
+    document.getElementById('service-picker-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'service-picker-modal') closeServicePicker();
+    });
+
+    const addCustomBtn = document.getElementById('btn-add-custom-svc');
+    if (addCustomBtn) {
+      addCustomBtn.addEventListener('click', () => {
+        const catId = document.getElementById('custom-svc-cat').value;
+        const nameEl = document.getElementById('custom-svc-name');
+        if (addCustomService(catId, nameEl.value)) {
+          showToast(`Added "${nameEl.value.trim()}"!`);
+          nameEl.value = '';
+          renderCustomServicesManager();
+          renderLimitedItemsSettings();
+          renderServicesGroups();
+        }
+      });
+    }
 
     // Extra multi-day function button
     document.getElementById('btn-add-extra-fn').addEventListener('click', () => {

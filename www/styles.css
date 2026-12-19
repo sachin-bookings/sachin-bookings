@@ -1017,6 +1017,104 @@ html, body {
   cursor: pointer;
 }
 
+/* Service Dropdown Trigger & Picker Accordion */
+.dropdown-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dropdown-trigger:active {
+  border-color: var(--maroon);
+}
+
+.dropdown-arrow {
+  color: var(--maroon);
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.removable-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: #FEF3C7;
+  border: 1px solid rgba(200, 138, 18, 0.35);
+  color: #7C2D12;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.removable-tag button {
+  background: transparent;
+  border: none;
+  color: #991B1B;
+  font-weight: 800;
+  font-size: 0.85rem;
+  padding: 0 2px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.picker-categories {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.picker-cat-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #FFFDF9;
+  overflow: hidden;
+}
+
+.picker-cat-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 12px;
+  border: none;
+  background: #FAF6F0;
+  color: var(--maroon);
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: left;
+}
+
+.picker-cat-count {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.picker-cat-body {
+  padding: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
 /* Print Receipt */
 .print-only {
   display: none;
