@@ -100,6 +100,7 @@
           <button class="filter-chip active" data-filter="upcoming" type="button" data-i18n="filterUpcoming">Upcoming</button>
           <button class="filter-chip" data-filter="today_tomorrow" type="button" data-i18n="filterSoon">Today &amp; Tomorrow</button>
           <button class="filter-chip" data-filter="pending_payment" type="button" data-i18n="filterDue">Pending ₹</button>
+          <button class="filter-chip" data-filter="transferred" type="button" data-i18n="filterTransferred">🔄 Transferred</button>
           <button class="filter-chip" data-filter="confirmed" type="button" data-i18n="confirmed">Confirmed</button>
           <button class="filter-chip" data-filter="enquiry" type="button" data-i18n="enquiry">Enquiry</button>
           <button class="filter-chip" data-filter="all" type="button" data-i18n="filterAll">All</button>
@@ -169,6 +170,15 @@
             <div id="services-groups" class="picker-categories"></div>
             <div id="primary-selected-tags" class="service-tags"></div>
             <div class="field" style="margin-top: 10px;">
+              <label data-i18n="lblStagePhoto">Stage / Design Photo (Optional)</label>
+              <div class="photo-btn-row">
+                <button id="btn-pick-stage-photo" type="button" class="btn-secondary" style="padding:9px 10px; font-size:0.84rem;" data-i18n="btnFromCatalog">🖼️ Catalog Se Chunein</button>
+                <button id="btn-upload-booking-photo" type="button" class="btn-secondary" style="padding:9px 10px; font-size:0.84rem;" data-i18n="btnUploadPhoto">📷 Gallery Se Upload</button>
+              </div>
+              <input id="booking-photo-input" type="file" accept="image/*" class="hidden" />
+              <div id="booking-photo-preview" class="photo-preview-box hidden"></div>
+            </div>
+            <div class="field" style="margin-top: 10px;">
               <label for="field-notes" data-i18n="lblNotes">Extra Notes / Custom Items</label>
               <textarea id="field-notes" rows="2" placeholder="Special instructions, stage size, timing, etc."></textarea>
             </div>
@@ -218,6 +228,42 @@
                   <option value="completed">Completed</option>
                   <option value="cancelled">Cancelled</option>
                 </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="card form-section">
+            <label class="transfer-toggle-row">
+              <input id="field-transferred" type="checkbox" />
+              <span class="section-title" style="margin:0;" data-i18n="secTransfer">5. Kisi Aur Ko Transfer Ki Hai? (Outsource)</span>
+            </label>
+            <div id="transfer-fields" class="hidden" style="margin-top:10px;">
+              <div class="field-row">
+                <div class="field">
+                  <label for="field-transfer-to" data-i18n="lblTransferTo">Partner / Vendor Name *</label>
+                  <input id="field-transfer-to" type="text" placeholder="e.g. Raju DJ &amp; Tent" />
+                </div>
+                <div class="field">
+                  <label for="field-transfer-phone" data-i18n="lblTransferPhone">Partner Mobile</label>
+                  <input id="field-transfer-phone" type="tel" inputmode="numeric" maxlength="15" placeholder="10-digit number" />
+                </div>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="field-transfer-amt" data-i18n="lblTransferAmt">Partner Rate / Dena Hai (₹)</label>
+                  <input id="field-transfer-amt" type="number" inputmode="numeric" min="0" placeholder="0" />
+                </div>
+                <div class="field">
+                  <label for="field-transfer-paid" data-i18n="lblTransferPaid">Partner Payment</label>
+                  <select id="field-transfer-paid">
+                    <option value="pending">Pending (Baki)</option>
+                    <option value="paid">Paid (De Diya)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label for="field-transfer-note" data-i18n="lblTransferNote">Transfer Note</label>
+                <input id="field-transfer-note" type="text" placeholder="e.g. Poori party / sirf Stage transfer" />
               </div>
             </div>
           </div>
@@ -299,6 +345,27 @@
             Phone par normal app ki tarah chalane ke liye browser menu kholein aur "Add to Home Screen" / "Install App" par tap karein. Install hone ke baad yeh bina internet ke bhi chalega!
           </p>
           <button id="btn-install-card" class="btn-primary hidden" type="button" style="width:100%; margin-top:8px;" data-i18n="installNow">Install App Now</button>
+        </div>
+
+        <div class="card tools-card">
+          <h3 class="section-title" data-i18n="photoCatalogTitle">Stage &amp; Design Photo Catalog</h3>
+          <p class="muted-text" data-i18n="photoCatalogDesc">
+            Apni alag-alag stage decoration ki photos naam ke sath yahan save karein — booking ke time turant select kar payenge:
+          </p>
+          <div class="field-row" style="margin-top:8px;">
+            <select id="catalog-photo-cat" style="padding:10px; border-radius:10px; border:1px solid var(--border-soft); background:var(--bg-input); color:var(--text);">
+              <option value="Wedding Stage">Wedding Stage</option>
+              <option value="Birthday Stage">Birthday Stage</option>
+              <option value="Engagement Stage">Engagement Stage</option>
+              <option value="Reception">Reception</option>
+              <option value="Mandap / Haldi">Mandap / Haldi</option>
+              <option value="Other">Other</option>
+            </select>
+            <input id="catalog-photo-name" type="text" placeholder="Design name (e.g. Red Royal)" style="padding:10px; border-radius:10px; border:1px solid var(--border-soft); background:var(--bg-input); color:var(--text);" />
+          </div>
+          <input id="catalog-photo-input" type="file" accept="image/*" class="hidden" />
+          <button id="btn-add-catalog-photo" type="button" class="btn-primary-sm" style="width:100%; margin-top:8px;" data-i18n="btnAddCatalogPhoto">📷 Choose Photo &amp; Save to Catalog</button>
+          <div id="catalog-gallery-grid" class="photo-catalog-grid" style="margin-top:10px;"></div>
         </div>
 
         <div class="card tools-card">
@@ -392,6 +459,19 @@
       </div>
       <input id="picker-search" type="search" class="search-input" placeholder="Search service..." style="margin-bottom:10px; padding:10px 12px;" />
       <div id="picker-categories" class="picker-categories"></div>
+    </div>
+  </div>
+
+  <!-- Stage Photo Catalog Picker Modal -->
+  <div id="photo-picker-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-handle"></div>
+      <div class="picker-head">
+        <h3 class="section-title" style="margin:0;" data-i18n="chooseStageDesign">Choose Stage Design</h3>
+        <button id="btn-photo-picker-close" type="button" class="btn-secondary" style="padding:7px 12px; font-size:0.82rem;">Close</button>
+      </div>
+      <input id="photo-picker-search" type="search" class="search-input" placeholder="Search design name or category..." style="margin-bottom:10px; padding:10px 12px;" />
+      <div id="photo-picker-grid" class="photo-catalog-grid"></div>
     </div>
   </div>
 

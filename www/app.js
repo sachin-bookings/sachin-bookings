@@ -2,9 +2,11 @@
   'use strict';
 
   const DB_NAME = 'sachin_wedding_bookings_db';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   const STORE_BOOKINGS = 'bookings';
+  const STORE_PHOTOS = 'design_photos';
   const LS_FALLBACK_KEY = 'sachin_bookings_fallback_v1';
+  const LS_PHOTOS_KEY = 'sachin_design_photos_v1';
   const LS_SETTINGS_KEY = 'sachin_bookings_settings_v1';
 
   const EVENT_TYPES = [
@@ -97,6 +99,7 @@
       filterUpcoming: 'Upcoming',
       filterSoon: 'Today & Tomorrow',
       filterDue: 'Pending ₹',
+      filterTransferred: '🔄 Transferred',
       filterAll: 'All',
       newBooking: 'New Booking',
       editBooking: 'Edit Booking',
@@ -113,6 +116,19 @@
       secServices: '3. Select Services',
       selectServicesPlaceholder: 'Select Services (Photo, DJ, Stage, Cars & Bagghi)',
       lblNotes: 'Extra Notes / Custom Items',
+      lblStagePhoto: 'Stage / Design Photo (Optional)',
+      btnFromCatalog: '🖼️ Catalog Se Chunein',
+      btnUploadPhoto: '📷 Gallery Se Upload',
+      secTransfer: '5. Kisi Aur Ko Transfer Ki Hai? (Outsource)',
+      lblTransferTo: 'Partner / Vendor Name *',
+      lblTransferPhone: 'Partner Mobile',
+      lblTransferAmt: 'Partner Rate / Dena Hai (₹)',
+      lblTransferPaid: 'Partner Payment',
+      lblTransferNote: 'Transfer Note',
+      photoCatalogTitle: 'Stage & Design Photo Catalog',
+      photoCatalogDesc: 'Save your stage decoration photos with names here so you can select them quickly during booking:',
+      btnAddCatalogPhoto: '📷 Choose Photo & Save to Catalog',
+      chooseStageDesign: 'Choose Stage Design',
       secPayment: '4. Payment & Status',
       lblTotal: 'Total Amount (₹)',
       lblAdvance: 'Advance Paid (₹)',
@@ -175,6 +191,7 @@
       filterUpcoming: 'आने वाली',
       filterSoon: 'आज और कल',
       filterDue: 'बकाया ₹',
+      filterTransferred: '🔄 ट्रांसफर',
       filterAll: 'सभी',
       newBooking: 'नई बुकिंग जोड़ें',
       editBooking: 'बुकिंग बदलें',
@@ -191,6 +208,19 @@
       secServices: '3. सेवाएं चुनें',
       selectServicesPlaceholder: 'सेवाएं चुनें (Photo, DJ, Stage, Cars & Bagghi)',
       lblNotes: 'अन्य जानकारी / नोट्स',
+      lblStagePhoto: 'स्टेज / डिज़ाइन फोटो (वैकल्पिक)',
+      btnFromCatalog: '🖼️ कैटलॉग से चुनें',
+      btnUploadPhoto: '📷 गैलरी से फोटो डालें',
+      secTransfer: '5. किसी और को ट्रांसफर की है? (Transfer)',
+      lblTransferTo: 'पार्टनर / वेंडर का नाम *',
+      lblTransferPhone: 'पार्टनर मोबाइल नंबर',
+      lblTransferAmt: 'पार्टनर को देना है (₹)',
+      lblTransferPaid: 'पार्टनर पेमेंट',
+      lblTransferNote: 'ट्रांसफर नोट',
+      photoCatalogTitle: 'स्टेज डिज़ाइन फोटो कैटलॉग',
+      photoCatalogDesc: 'अपनी अलग-अलग स्टेज डेकोरेशन की फोटो नाम के साथ यहाँ सेव करें — बुकिंग के समय तुरंत चुन पाएंगे:',
+      btnAddCatalogPhoto: '📷 फोटो चुनें और कैटलॉग में सेव करें',
+      chooseStageDesign: 'स्टेज डिज़ाइन चुनें',
       secPayment: '4. पेमेंट और स्टेटस',
       lblTotal: 'कुल रकम (₹)',
       lblAdvance: 'एडवांस मिला (₹)',
@@ -241,6 +271,7 @@
   // App state
   const state = {
     bookings: [],
+    designPhotos: [],
     currentView: 'calendar',
     calYear: new Date().getFullYear(),
     calMonth: new Date().getMonth(),
@@ -252,6 +283,7 @@
     searchQuery: '',
     selectedEventType: 'Wedding',
     selectedServices: new Set(),
+    selectedStagePhoto: null,
     extraFunctions: [],
     editingPayments: [],
     editingExpenses: [],
@@ -259,6 +291,7 @@
     pickerOpenCats: new Set(),
     formOpenCats: new Set(),
     pickerSearch: '',
+    photoPickerSearch: '',
     settings: loadSettings(),
     deferredInstallPrompt: null,
     db: null
@@ -381,6 +414,9 @@
         if (!db.objectStoreNames.contains(STORE_BOOKINGS)) {
           db.createObjectStore(STORE_BOOKINGS, { keyPath: 'id' });
         }
+        if (!db.objectStoreNames.contains(STORE_PHOTOS)) {
+          db.createObjectStore(STORE_PHOTOS, { keyPath: 'id' });
+        }
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
@@ -462,6 +498,110 @@
     }
     state.bookings = rows;
     syncFallbackStorage(rows);
+  }
+
+  // Design Photos Store & Compression
+  function readPhotosFallback() {
+    try {
+      const raw = localStorage.getItem(LS_PHOTOS_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function syncPhotosFallback(rows) {
+    try {
+      localStorage.setItem(LS_PHOTOS_KEY, JSON.stringify(rows));
+    } catch (_) {
+      // ignore quota errors
+    }
+  }
+
+  async function loadAllPhotos() {
+    if (state.db && state.db.objectStoreNames.contains(STORE_PHOTOS)) {
+      return new Promise((resolve) => {
+        const tx = state.db.transaction(STORE_PHOTOS, 'readonly');
+        const req = tx.objectStore(STORE_PHOTOS).getAll();
+        req.onsuccess = () => {
+          const rows = Array.isArray(req.result) ? req.result : [];
+          syncPhotosFallback(rows);
+          resolve(rows);
+        };
+        req.onerror = () => resolve(readPhotosFallback());
+      });
+    }
+    return readPhotosFallback();
+  }
+
+  async function putPhoto(photoObj) {
+    if (state.db && state.db.objectStoreNames.contains(STORE_PHOTOS)) {
+      await new Promise((resolve) => {
+        const tx = state.db.transaction(STORE_PHOTOS, 'readwrite');
+        tx.objectStore(STORE_PHOTOS).put(photoObj);
+        tx.oncomplete = resolve;
+        tx.onerror = resolve;
+      });
+    }
+    const idx = state.designPhotos.findIndex((p) => p.id === photoObj.id);
+    if (idx >= 0) state.designPhotos[idx] = photoObj;
+    else state.designPhotos.push(photoObj);
+    syncPhotosFallback(state.designPhotos);
+  }
+
+  async function removePhoto(id) {
+    if (state.db && state.db.objectStoreNames.contains(STORE_PHOTOS)) {
+      await new Promise((resolve) => {
+        const tx = state.db.transaction(STORE_PHOTOS, 'readwrite');
+        tx.objectStore(STORE_PHOTOS).delete(id);
+        tx.oncomplete = resolve;
+        tx.onerror = resolve;
+      });
+    }
+    state.designPhotos = state.designPhotos.filter((p) => p.id !== id);
+    syncPhotosFallback(state.designPhotos);
+  }
+
+  async function replaceAllPhotos(rows) {
+    if (state.db && state.db.objectStoreNames.contains(STORE_PHOTOS)) {
+      await new Promise((resolve) => {
+        const tx = state.db.transaction(STORE_PHOTOS, 'readwrite');
+        const store = tx.objectStore(STORE_PHOTOS);
+        store.clear();
+        rows.forEach((r) => store.put(r));
+        tx.oncomplete = resolve;
+        tx.onerror = resolve;
+      });
+    }
+    state.designPhotos = rows;
+    syncPhotosFallback(rows);
+  }
+
+  function compressImageFile(file, maxWidth = 900, quality = 0.78) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          let w = img.width;
+          let h = img.height;
+          if (w > maxWidth) {
+            h = Math.round((h * maxWidth) / w);
+            w = maxWidth;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = reject;
+        img.src = reader.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
   }
 
   // Toast
@@ -571,9 +711,11 @@
     const due = Math.max(0, total - received);
     const expenses = getBookingExpenses(b);
     const expenseTotal = expenses.reduce((sum, ex) => sum + (Number(ex.amount) || 0), 0);
-    const netProfit = total - expenseTotal;
-    const cashInHand = received - expenseTotal;
-    return { total, payments, received, due, expenses, expenseTotal, netProfit, cashInHand };
+    const transferOut = b.transferred ? (Number(b.transferAmount) || 0) : 0;
+    const totalOutflow = expenseTotal + transferOut;
+    const netProfit = total - totalOutflow;
+    const cashInHand = received - totalOutflow;
+    return { total, payments, received, due, expenses, expenseTotal, transferOut, totalOutflow, netProfit, cashInHand };
   }
 
   // Conflict detection (Multi-day aware)
@@ -773,6 +915,12 @@
         : '';
     const dayPrefix =
       focusDateIso && totalDays > 1 ? `Day ${focusFn.dayIndex}: ` : '';
+    const transferHtml = b.transferred
+      ? `<div class="transfer-badge">🔄 Transferred → ${escapeHtml(b.transferTo || 'Partner')}${b.transferAmount ? ` (${formatINR(b.transferAmount)})` : ''}</div>`
+      : '';
+    const photoHtml = b.stagePhoto && b.stagePhoto.name
+      ? `<div class="bc-meta">🖼️ Stage: <strong>${escapeHtml(b.stagePhoto.name)}</strong></div>`
+      : '';
 
     card.innerHTML = `
       <div class="bc-top">
@@ -783,12 +931,14 @@
             ${focusFn.slot ? `(${escapeHtml(focusFn.slot)})` : ''}
           </div>
           ${b.venue ? `<div class="bc-meta">📍 ${escapeHtml(b.venue)}</div>` : ''}
+          ${photoHtml}
+          ${transferHtml}
         </div>
         <span class="status-badge badge-${escapeHtml(b.status || 'confirmed')}">${escapeHtml(statusLabel)}</span>
       </div>
       ${servicesHtml ? `<div class="service-tags">${servicesHtml}${moreHtml}</div>` : ''}
       <div class="bc-pay-row">
-        <span>Total: <strong>${formatINR(acct.total)}</strong> • Recv: ${formatINR(acct.received)}${acct.expenseTotal > 0 ? ` • Exp: ${formatINR(acct.expenseTotal)}` : ''}</span>
+        <span>Total: <strong>${formatINR(acct.total)}</strong> • Recv: ${formatINR(acct.received)}${acct.totalOutflow > 0 ? ` • Out: ${formatINR(acct.totalOutflow)}` : ''}</span>
         <span class="${acct.due > 0 ? 'due-pill' : 'paid-pill'}">
           ${acct.due > 0 ? `Due: ${formatINR(acct.due)}` : 'Full Paid'}
         </span>
@@ -823,6 +973,9 @@
       case 'pending_payment':
         rows = rows.filter((b) => b.status !== 'cancelled' && getBookingAccounting(b).due > 0);
         break;
+      case 'transferred':
+        rows = rows.filter((b) => Boolean(b.transferred));
+        break;
       case 'confirmed':
         rows = rows.filter((b) => b.status === 'confirmed');
         break;
@@ -842,6 +995,10 @@
           b.altPhone,
           b.venue,
           b.notes,
+          b.transferTo,
+          b.transferPhone,
+          b.transferNote,
+          b.stagePhoto && b.stagePhoto.name,
           ...allFns.map((fn) => `${fn.date} ${fn.eventType} ${(fn.services || []).join(' ')}`)
         ]
           .join(' ')
@@ -1213,20 +1370,180 @@
     banner.classList.remove('hidden');
   }
 
+  function renderBookingPhotoPreview() {
+    const box = document.getElementById('booking-photo-preview');
+    if (!box) return;
+    if (!state.selectedStagePhoto || !state.selectedStagePhoto.dataUrl) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <img src="${state.selectedStagePhoto.dataUrl}" alt="Stage Design" class="photo-preview-thumb" />
+      <div style="flex:1; min-width:0;">
+        <div style="font-size:0.86rem; font-weight:700; color:var(--maroon); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+          ${escapeHtml(state.selectedStagePhoto.name || 'Stage Design')}
+        </div>
+        <div style="font-size:0.74rem; color:var(--text-muted);">${escapeHtml(state.selectedStagePhoto.category || 'Custom Photo')}</div>
+      </div>
+      <button id="btn-remove-booking-photo" type="button" class="mini-del-btn">✕</button>
+    `;
+    document.getElementById('btn-remove-booking-photo').addEventListener('click', () => {
+      state.selectedStagePhoto = null;
+      renderBookingPhotoPreview();
+    });
+  }
+
+  function openPhotoPicker() {
+    state.photoPickerSearch = '';
+    const searchEl = document.getElementById('photo-picker-search');
+    if (searchEl) searchEl.value = '';
+    renderPhotoPickerGrid();
+    document.getElementById('photo-picker-modal').classList.remove('hidden');
+  }
+
+  function closePhotoPicker() {
+    document.getElementById('photo-picker-modal').classList.add('hidden');
+  }
+
+  function renderPhotoPickerGrid() {
+    const grid = document.getElementById('photo-picker-grid');
+    if (!grid) return;
+    const q = state.photoPickerSearch.trim().toLowerCase();
+    const list = q
+      ? state.designPhotos.filter(
+          (p) =>
+            (p.name || '').toLowerCase().includes(q) ||
+            (p.category || '').toLowerCase().includes(q)
+        )
+      : state.designPhotos;
+
+    if (list.length === 0) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1 / -1; padding:16px;">${
+        state.designPhotos.length === 0
+          ? (state.settings.lang === 'hi'
+              ? 'कैटलॉग खाली है। पहले Tools में जाकर स्टेज फोटो सेव करें, या "Gallery Se Upload" दबाएं।'
+              : 'Catalog is empty. Add stage photos in Tools first, or use "Gallery Se Upload".')
+          : 'No matching stage designs found.'
+      }</div>`;
+      return;
+    }
+
+    grid.innerHTML = '';
+    list.forEach((p) => {
+      const card = document.createElement('div');
+      card.className = 'catalog-item-card';
+      card.innerHTML = `
+        <img src="${p.dataUrl}" alt="${escapeHtml(p.name)}" class="catalog-item-img" />
+        <div class="catalog-item-meta">
+          <div style="min-width:0;">
+            <div class="catalog-item-title">${escapeHtml(p.name)}</div>
+            <div class="catalog-item-cat">${escapeHtml(p.category || 'Stage')}</div>
+          </div>
+        </div>
+      `;
+      card.addEventListener('click', () => {
+        state.selectedStagePhoto = {
+          id: p.id,
+          name: p.name,
+          category: p.category,
+          dataUrl: p.dataUrl
+        };
+        renderBookingPhotoPreview();
+        closePhotoPicker();
+        showToast(`Selected "${p.name}"`);
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  function renderCatalogGallery() {
+    const grid = document.getElementById('catalog-gallery-grid');
+    if (!grid) return;
+    if (state.designPhotos.length === 0) {
+      grid.innerHTML = `<div class="muted-text" style="grid-column:1 / -1; font-size:0.82rem;">${
+        state.settings.lang === 'hi'
+          ? 'अभी कोई स्टेज फोटो सेव नहीं है।'
+          : 'No stage design photos saved yet.'
+      }</div>`;
+      return;
+    }
+    grid.innerHTML = '';
+    state.designPhotos.forEach((p) => {
+      const card = document.createElement('div');
+      card.className = 'catalog-item-card';
+      card.innerHTML = `
+        <img src="${p.dataUrl}" alt="${escapeHtml(p.name)}" class="catalog-item-img" />
+        <div class="catalog-item-meta">
+          <div style="min-width:0;">
+            <div class="catalog-item-title">${escapeHtml(p.name)}</div>
+            <div class="catalog-item-cat">${escapeHtml(p.category || 'Stage')}</div>
+          </div>
+          <button type="button" class="mini-del-btn" data-del-photo="${escapeHtml(p.id)}">×</button>
+        </div>
+      `;
+      card.querySelector('[data-del-photo]').addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (!confirm(`Delete photo "${p.name}" from catalog?`)) return;
+        await removePhoto(p.id);
+        renderCatalogGallery();
+        showToast('Photo removed');
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  async function shareStagePhoto(b) {
+    if (!b.stagePhoto || !b.stagePhoto.dataUrl) return;
+    const caption = `Sachin Wedding & Events Planner (Auraiya)\nStage Design: ${b.stagePhoto.name || 'Decoration'}\nCustomer: ${b.name} (${formatDisplayDate(b.date)})\n📞 8948375983`;
+    if (window.AndroidBridge && typeof window.AndroidBridge.shareImage === 'function') {
+      window.AndroidBridge.shareImage(b.stagePhoto.dataUrl, caption);
+      return;
+    }
+    try {
+      const res = await fetch(b.stagePhoto.dataUrl);
+      const blob = await res.blob();
+      const file = new File([blob], 'stage-design.jpg', { type: 'image/jpeg' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: b.stagePhoto.name || 'Stage Design', text: caption });
+        return;
+      }
+    } catch (_) {
+      // fall through to download
+    }
+    const a = document.createElement('a');
+    a.href = b.stagePhoto.dataUrl;
+    a.download = `${(b.stagePhoto.name || 'stage-design').replace(/\s+/g, '-')}.jpg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast('Photo downloaded — share on WhatsApp!');
+  }
+
+  function syncTransferFieldsVisibility() {
+    const checked = document.getElementById('field-transferred').checked;
+    document.getElementById('transfer-fields').classList.toggle('hidden', !checked);
+  }
+
   function openNewBookingForm(prefillDate = null) {
     document.getElementById('booking-form').reset();
     document.getElementById('field-id').value = '';
     document.getElementById('form-heading').textContent = t('newBooking');
     document.getElementById('field-date').value = prefillDate || state.selectedDate || toIsoDate(new Date());
     document.getElementById('field-status').value = 'confirmed';
+    document.getElementById('field-transferred').checked = false;
+    syncTransferFieldsVisibility();
     state.selectedEventType = 'Wedding';
     state.selectedServices = new Set();
+    state.selectedStagePhoto = null;
     state.formOpenCats = new Set();
     state.extraFunctions = [];
     state.editingPayments = [];
     state.editingExpenses = [];
     renderEventTypeChips();
     renderServicesGroups();
+    renderBookingPhotoPreview();
     renderExtraFunctions();
     updateBalancePreview();
     updateFormConflictBanner();
@@ -1249,8 +1566,17 @@
     document.getElementById('field-paymode').value = booking.payMode || 'Cash';
     document.getElementById('field-status').value = booking.status || 'confirmed';
 
+    document.getElementById('field-transferred').checked = Boolean(booking.transferred);
+    document.getElementById('field-transfer-to').value = booking.transferTo || '';
+    document.getElementById('field-transfer-phone').value = booking.transferPhone || '';
+    document.getElementById('field-transfer-amt').value = booking.transferAmount ?? '';
+    document.getElementById('field-transfer-paid').value = booking.transferPaid || 'pending';
+    document.getElementById('field-transfer-note').value = booking.transferNote || '';
+    syncTransferFieldsVisibility();
+
     state.selectedEventType = booking.eventType || 'Wedding';
     state.selectedServices = new Set(booking.services || []);
+    state.selectedStagePhoto = booking.stagePhoto ? { ...booking.stagePhoto } : null;
     state.formOpenCats = new Set();
     state.extraFunctions = Array.isArray(booking.extraFunctions)
       ? booking.extraFunctions.map((fn) => ({ ...fn, services: [...(fn.services || [])] }))
@@ -1260,6 +1586,7 @@
 
     renderEventTypeChips();
     renderServicesGroups();
+    renderBookingPhotoPreview();
     renderExtraFunctions();
     updateBalancePreview();
     updateFormConflictBanner();
@@ -1387,6 +1714,11 @@
       )
       .join('');
 
+    const stagePhotoRowHtml =
+      b.stagePhoto && b.stagePhoto.dataUrl
+        ? `<tr><th>Stage Design</th><td colspan="3"><div style="margin-bottom:4px;"><strong>${escapeHtml(b.stagePhoto.name || 'Stage Design')}</strong></div><img src="${b.stagePhoto.dataUrl}" alt="Stage Design" style="max-width:240px; max-height:155px; border-radius:6px; border:1px solid #ccc;" /></td></tr>`
+        : '';
+
     receiptEl.innerHTML = `
       <div class="receipt-box">
         <div class="receipt-header">
@@ -1399,6 +1731,7 @@
           <tr><th>Customer</th><td>${escapeHtml(b.name)}</td><th>Phone</th><td>${escapeHtml(b.phone)}</td></tr>
           <tr><th>Venue</th><td colspan="3">${escapeHtml(b.venue || '-')}</td></tr>
           ${fnRowsHtml}
+          ${stagePhotoRowHtml}
           ${b.notes ? `<tr><th>Notes</th><td colspan="3">${escapeHtml(b.notes)}</td></tr>` : ''}
           <tr><th>Total Package</th><td><strong>${formatINR(acct.total)}</strong></td><th>Total Received</th><td>${formatINR(acct.received)}</td></tr>
           <tr><th>Balance Due</th><td colspan="3"><strong>${formatINR(acct.due)}</strong></td></tr>
@@ -1461,6 +1794,37 @@
       )
       .join('');
 
+    const stagePhotoModalHtml =
+      b.stagePhoto && b.stagePhoto.dataUrl
+        ? `
+        <div class="card" style="margin-top:10px; padding:10px; background:var(--bg-elev);">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+            <strong style="font-size:0.86rem; color:var(--maroon);">🖼️ Stage: ${escapeHtml(b.stagePhoto.name || 'Stage Design')}</strong>
+            <button id="btn-share-stage-photo" type="button" class="btn-whatsapp" style="padding:6px 10px; font-size:0.78rem;">📤 Share Photo</button>
+          </div>
+          <img src="${b.stagePhoto.dataUrl}" alt="Stage Design" style="width:100%; max-height:190px; object-fit:cover; border-radius:10px; border:1px solid var(--border);" />
+        </div>
+      `
+        : '';
+
+    const transferModalHtml = b.transferred
+      ? `
+        <div class="transfer-box">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="color:#5B21B6;">🔄 Transferred → ${escapeHtml(b.transferTo || 'Partner')}</strong>
+            <span class="${b.transferPaid === 'paid' ? 'paid-pill' : 'due-pill'}">${b.transferPaid === 'paid' ? 'Paid' : 'Pending'}</span>
+          </div>
+          ${b.transferPhone ? `<div style="margin-top:3px;">📞 ${escapeHtml(b.transferPhone)}</div>` : ''}
+          ${b.transferAmount ? `<div style="margin-top:3px;">Partner Rate: <strong>${formatINR(b.transferAmount)}</strong> • Your Margin: <strong>${formatINR(acct.netProfit)}</strong></div>` : ''}
+          ${b.transferNote ? `<div style="margin-top:3px; color:var(--text-muted);">📝 ${escapeHtml(b.transferNote)}</div>` : ''}
+          <div style="display:flex; gap:6px; margin-top:8px;">
+            ${b.transferPhone ? `<button id="btn-call-partner" type="button" class="btn-call" style="flex:1; padding:7px; font-size:0.78rem;">📞 Call Partner</button>` : ''}
+            <button id="btn-toggle-transfer-paid" type="button" class="btn-secondary" style="flex:1; padding:7px; font-size:0.78rem;">${b.transferPaid === 'paid' ? 'Mark Pending' : '✓ Mark Paid'}</button>
+          </div>
+        </div>
+      `
+      : '';
+
     const body = document.getElementById('detail-modal-body');
     body.innerHTML = `
       <div class="bc-top">
@@ -1476,6 +1840,9 @@
         ${b.notes ? `<p style="margin:4px 0; color:var(--text-muted);">📝 ${escapeHtml(b.notes)}</p>` : ''}
         ${fnBlocksHtml}
       </div>
+
+      ${stagePhotoModalHtml}
+      ${transferModalHtml}
 
       <!-- Payments & Installments -->
       <div class="card" style="margin-top:12px; padding:12px; background:var(--bg-elev);">
@@ -1502,7 +1869,7 @@
       <!-- Expenses & Net Profit -->
       <div class="card" style="margin-top:10px; padding:12px; background:var(--bg-elev);">
         <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:0.88rem;">
-          <span>Kharch (Exp): <strong>${formatINR(acct.expenseTotal)}</strong></span>
+          <span>Kharch${acct.transferOut > 0 ? '+Transfer' : ''}: <strong>${formatINR(acct.totalOutflow)}</strong></span>
           <span class="${acct.netProfit >= 0 ? 'profit-pos' : 'profit-neg'}" style="font-weight:800;">
             Net Bachat: ${formatINR(acct.netProfit)}
           </span>
@@ -1527,6 +1894,31 @@
     `;
 
     document.getElementById('detail-modal').classList.remove('hidden');
+
+    const sharePhotoBtn = document.getElementById('btn-share-stage-photo');
+    if (sharePhotoBtn) {
+      sharePhotoBtn.addEventListener('click', () => shareStagePhoto(b));
+    }
+
+    const callPartnerBtn = document.getElementById('btn-call-partner');
+    if (callPartnerBtn) {
+      callPartnerBtn.addEventListener('click', () => {
+        const pPhone = String(b.transferPhone || '').replace(/\D/g, '');
+        if (!pPhone) return;
+        if (window.AndroidBridge && window.AndroidBridge.dialPhone) window.AndroidBridge.dialPhone(pPhone);
+        else window.location.href = `tel:${pPhone}`;
+      });
+    }
+
+    const togglePaidBtn = document.getElementById('btn-toggle-transfer-paid');
+    if (togglePaidBtn) {
+      togglePaidBtn.addEventListener('click', async () => {
+        const nextStatus = b.transferPaid === 'paid' ? 'pending' : 'paid';
+        await putBooking({ ...b, transferPaid: nextStatus });
+        renderAll();
+        openDetailModal(b.id);
+      });
+    }
 
     // Add installment
     document.getElementById('btn-quick-pay').addEventListener('click', async () => {
@@ -1696,7 +2088,8 @@
   function exportCsv() {
     const headers = [
       'ID', 'Primary Date', 'All Days', 'Slot', 'Customer Name', 'Phone', 'Alt Phone', 'Venue',
-      'Event Type', 'Services', 'Total', 'Received', 'Balance', 'Kharch (Expenses)', 'Net Profit', 'Payment Mode', 'Status', 'Notes'
+      'Event Type', 'Services', 'Stage Design', 'Transferred To', 'Partner Phone', 'Partner Rate',
+      'Total', 'Received', 'Balance', 'Kharch+Transfer', 'Net Profit', 'Payment Mode', 'Status', 'Notes'
     ];
     const csvCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const rows = state.bookings.map((b) => {
@@ -1716,10 +2109,14 @@
         b.venue || '',
         b.eventType || '',
         getBookingAllServices(b).join('; '),
+        (b.stagePhoto && b.stagePhoto.name) || '',
+        b.transferred ? (b.transferTo || 'Yes') : '',
+        b.transferred ? (b.transferPhone || '') : '',
+        acct.transferOut,
         acct.total,
         acct.received,
         acct.due,
-        acct.expenseTotal,
+        acct.totalOutflow,
         acct.netProfit,
         b.payMode || '',
         b.status || '',
@@ -1771,7 +2168,7 @@
       totalBilling += acct.total;
       totalReceived += acct.received;
       totalDue += acct.due;
-      totalExpense += acct.expenseTotal;
+      totalExpense += acct.totalOutflow;
       if (acct.due > 0) dueBookings.push({ b, acct });
       acct.payments.forEach((p) => {
         const amt = Number(p.amount) || 0;
@@ -1860,7 +2257,7 @@
             </div>
             <div class="bc-pay-row">
               <span>Bill: <strong>${formatINR(acct.total)}</strong> • Recv: ${formatINR(acct.received)}</span>
-              <span>Kharch: <strong>${formatINR(acct.expenseTotal)}</strong></span>
+              <span>Out: <strong>${formatINR(acct.totalOutflow)}</strong></span>
             </div>
           `;
           row.addEventListener('click', () => openDetailModal(b.id));
@@ -1971,6 +2368,7 @@
     renderDayPanel();
     renderBookingsList();
     renderHisab();
+    renderCatalogGallery();
     renderCustomServicesManager();
     renderLimitedItemsSettings();
   }
@@ -2077,6 +2475,75 @@
         }
       });
     }
+
+    // Photo Catalog & Booking Photo pickers
+    document.getElementById('btn-add-catalog-photo').addEventListener('click', () => {
+      const nameEl = document.getElementById('catalog-photo-name');
+      if (!nameEl.value.trim()) {
+        showToast('Enter stage design name first');
+        nameEl.focus();
+        return;
+      }
+      document.getElementById('catalog-photo-input').click();
+    });
+
+    document.getElementById('catalog-photo-input').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const cat = document.getElementById('catalog-photo-cat').value;
+      const nameEl = document.getElementById('catalog-photo-name');
+      const name = nameEl.value.trim() || cat;
+      try {
+        const dataUrl = await compressImageFile(file);
+        await putPhoto({
+          id: 'IMG-' + Date.now().toString(36).toUpperCase(),
+          category: cat,
+          name,
+          dataUrl,
+          createdAt: new Date().toISOString()
+        });
+        nameEl.value = '';
+        renderCatalogGallery();
+        showToast(`Saved "${name}" to catalog!`);
+      } catch (_) {
+        showToast('Could not read photo');
+      }
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-pick-stage-photo').addEventListener('click', openPhotoPicker);
+    document.getElementById('btn-photo-picker-close').addEventListener('click', closePhotoPicker);
+    document.getElementById('photo-picker-search').addEventListener('input', (e) => {
+      state.photoPickerSearch = e.target.value;
+      renderPhotoPickerGrid();
+    });
+    document.getElementById('photo-picker-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'photo-picker-modal') closePhotoPicker();
+    });
+
+    document.getElementById('btn-upload-booking-photo').addEventListener('click', () => {
+      document.getElementById('booking-photo-input').click();
+    });
+    document.getElementById('booking-photo-input').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const dataUrl = await compressImageFile(file);
+        state.selectedStagePhoto = {
+          id: 'CUSTOM-' + Date.now().toString(36),
+          name: file.name.replace(/\.[^.]+$/, '') || 'Custom Stage Photo',
+          category: 'Custom',
+          dataUrl
+        };
+        renderBookingPhotoPreview();
+        showToast('Stage photo attached!');
+      } catch (_) {
+        showToast('Could not load photo');
+      }
+      e.target.value = '';
+    });
+
+    document.getElementById('field-transferred').addEventListener('change', syncTransferFieldsVisibility);
 
     // Extra multi-day function button
     document.getElementById('btn-add-extra-fn').addEventListener('click', () => {
@@ -2191,6 +2658,14 @@
         ];
       }
 
+      const isTransferred = document.getElementById('field-transferred').checked;
+      const transferTo = document.getElementById('field-transfer-to').value.trim();
+      if (isTransferred && !transferTo) {
+        showToast('Enter Partner / Vendor Name for transfer');
+        document.getElementById('field-transfer-to').focus();
+        return;
+      }
+
       const booking = {
         id: existingId || `SWP-${Date.now().toString(36).toUpperCase()}`,
         name,
@@ -2201,6 +2676,7 @@
         slot: document.getElementById('field-slot').value,
         eventType: state.selectedEventType,
         services: [...state.selectedServices],
+        stagePhoto: state.selectedStagePhoto ? { ...state.selectedStagePhoto } : null,
         extraFunctions: validExtras,
         notes: document.getElementById('field-notes').value.trim(),
         total: totalVal,
@@ -2208,6 +2684,12 @@
         payMode,
         payments: nextPayments,
         expenses: existingId ? [...state.editingExpenses] : [],
+        transferred: isTransferred,
+        transferTo: isTransferred ? transferTo : '',
+        transferPhone: isTransferred ? document.getElementById('field-transfer-phone').value.trim() : '',
+        transferAmount: isTransferred ? (Number(document.getElementById('field-transfer-amt').value) || 0) : 0,
+        transferPaid: isTransferred ? document.getElementById('field-transfer-paid').value : 'pending',
+        transferNote: isTransferred ? document.getElementById('field-transfer-note').value.trim() : '',
         status: document.getElementById('field-status').value,
         updatedAt: new Date().toISOString()
       };
@@ -2238,7 +2720,12 @@
     document.getElementById('btn-export-json').addEventListener('click', () => {
       downloadFile(
         `sachin-bookings-backup-${toIsoDate(new Date())}.json`,
-        JSON.stringify({ app: 'SachinBookings', exportedAt: new Date().toISOString(), bookings: state.bookings }, null, 2),
+        JSON.stringify({
+          app: 'SachinBookings',
+          exportedAt: new Date().toISOString(),
+          bookings: state.bookings,
+          photos: state.designPhotos
+        }, null, 2),
         'application/json'
       );
       showToast('Backup JSON downloaded!');
@@ -2257,6 +2744,9 @@
         const rows = Array.isArray(data) ? data : data.bookings;
         if (!Array.isArray(rows)) throw new Error('Invalid file');
         await replaceAllBookings(rows);
+        if (data && Array.isArray(data.photos)) {
+          await replaceAllPhotos(data.photos);
+        }
         renderAll();
         showToast(`Restored ${rows.length} bookings!`);
       } catch (_) {
@@ -2302,6 +2792,7 @@
   async function init() {
     state.db = await openDb();
     state.bookings = await loadAllBookings();
+    state.designPhotos = await loadAllPhotos();
     renderEventTypeChips();
     renderServicesGroups();
     bindEvents();
